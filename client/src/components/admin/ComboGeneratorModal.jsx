@@ -370,9 +370,14 @@ const ComboGeneratorModal = ({ open, onClose, onPublished }) => {
               type="button"
               onClick={handleBulkPublish}
               disabled={publishing || selectedSkus.size === 0}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs disabled:opacity-50 cursor-pointer"
+              style={{
+                backgroundColor:
+                  publishing || selectedSkus.size === 0 ? "#94a3b8" : "#059669",
+                color: "#ffffff",
+              }}
+              className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-extrabold shadow-md transition-all cursor-pointer disabled:cursor-not-allowed"
             >
-              <UploadCloud size={16} />
+              <UploadCloud size={17} />
               <span>
                 {publishing
                   ? "Publishing..."
@@ -387,4 +392,5 @@ const ComboGeneratorModal = ({ open, onClose, onPublished }) => {
 };
 
 export default ComboGeneratorModal;
+
 
