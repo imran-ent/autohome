@@ -34,23 +34,6 @@ const inferVoltage = (product, isInverter = false) => {
   return 12;
 };
 
-const inferVa = (product, voltage = 12) => {
-  const text = `${product.name || ""} ${product.subCategory || ""} ${product.description || ""}`;
-  const kvaMatch = text.match(/\b(\d+(?:\.\d+)?)\s*kva\b/i);
-  if (kvaMatch) return Math.round(Number(kvaMatch[1]) * 1000);
-
-  const vaMatch = text.match(/\b(\d{3,4})\s*va\b/i);
-  if (vaMatch) return Number(vaMatch[1]);
-
-  // Fallback estimate from model number (e.g. "SUPER POWER 700" -> 700VA, "1100" -> 1100VA)
-  const numMatch = String(product.name || "").match(/\b(600|650|700|750|800|850|900|950|1000|1050|1100|1200|1400|1450|1500|1600|1700|1800|2000|2200|2500|3000|3500|5000)\b/);
-  if (numMatch) return Number(numMatch[1]);
-
-  if (voltage >= 48) return 3500;
-  if (voltage >= 24) return 1600;
-  return 900;
-};
-
 const inferAh = (product) => {
   const stored = Number(product.ahCapacity);
   if (stored > 0) return stored;
@@ -77,63 +60,6 @@ const inferApplication = (voltage, ahCapacity) => {
   return {
     label: "3–5 BHK Villa / Commercial Office",
     tags: ["3-5 BHK", "Villa", "Office", "Heavy Load Backup"],
-  };
-};
-
-// Electrical & AI Cross-Verification Engine
-const verifyComboCompatibility = (combo) => {
-  const invV = Number(combo.voltage) || 12;
-  const batV = Number(combo.battery?.voltage) || 12;
-  const qty = Number(combo.battery?.qty) || 1;
-  const ah = Number(combo.ahCapacity) || 150;
-  const va = Number(combo.inverter?.va) || 900;
-
-  const bankVoltage = batV * qty;
-  const checks = [];
-
-  // 1. DC Bus Voltage check
-  if (bankVoltage !== invV) {
-    return {
-      status: "incompatible",
-      score: 0,
-      summary: `Voltage mismatch: ${invV}V inverter cannot run on ${bankVoltage}V battery bank.`,
-      checks: ["DC Bus Voltage Mismatch"],
-    };
-  }
-  checks.push(`DC Bus Matched (${invV}V = ${qty} × ${batV}V)`);
-
-  // 2. Charging current & C10/C20 surge check
-  const maxDischargeAmps = Math.round((va * 0.8) / invV);
-  const recommendedMinAh = Math.round(maxDischargeAmps * 1.4);
-  const estimatedBackupHrs = Number(((bankVoltage * ah * 0.8) / Math.max(250, va * 0.45)).toFixed(1));
-
-  if (ah < 80) {
-    return {
-      status: "incompatible",
-      score: 25,
-      summary: `${ah}Ah capacity is too small for home inverter deep-cycle discharge.`,
-      checks: [...checks, "Capacity Below 80Ah Minimum"],
-    };
-  }
-
-  if (ah < recommendedMinAh * 0.75) {
-    checks.push(`High Load Ratio (${va}VA on ${ah}Ah)`);
-    return {
-      status: "warning",
-      score: 68,
-      summary: `Works, but ${va}VA draws ~${maxDischargeAmps}A peak; ${recommendedMinAh}Ah+ recommended for longer battery life (~${estimatedBackupHrs}h backup).`,
-      checks,
-    };
-  }
-
-  checks.push(`Safe C-Rate (~${maxDischargeAmps}A peak draw)`);
-  checks.push(`Est. ~${estimatedBackupHrs} hrs typical backup`);
-
-  return {
-    status: "verified",
-    score: 96,
-    summary: `Verified optimal match: ${va}VA (${invV}V) pairs safely with ${qty > 1 ? `${qty} × ` : ""}${ah}Ah (~${estimatedBackupHrs} hrs backup at 45% load).`,
-    checks,
   };
 };
 
@@ -195,7 +121,6 @@ router.post("/preview", protect, requireAdmin, async (req, res, next) => {
 
     for (const inv of inverters) {
       const invVoltage = inferVoltage(inv, true);
-      const invVa = inferVa(inv, invVoltage);
 
       for (const bat of batteries) {
         const batVoltage = inferVoltage(bat, false);
@@ -281,7 +206,6 @@ router.post("/preview", protect, requireAdmin, async (req, res, next) => {
             name: inv.name,
             brand: inv.brand,
             voltage: invVoltage,
-            va: invVa,
             image: inv.images?.[0] || "",
           },
           battery: {
@@ -306,40 +230,6 @@ router.post("/preview", protect, requireAdmin, async (req, res, next) => {
       },
       count: previews.length,
       data: previews,
-    });
-  } catch (error) {
-    next(error);
-  }
-});
-
-// POST /api/admin/combos/verify
-// Step 2: AI & Electrical Cross-Verification before Listing Review & Manual Permission
-router.post("/verify", protect, requireAdmin, async (req, res, next) => {
-  try {
-    const { combos } = req.body;
-    if (!Array.isArray(combos) || combos.length === 0) {
-      return res.status(400).json({
-        success: false,
-        message: "No generated combos provided for verification",
-      });
-    }
-
-    const verifiedList = combos.map((combo) => ({
-      sku: combo.sku,
-      verification: verifyComboCompatibility(combo),
-    }));
-
-    const summary = {
-      total: verifiedList.length,
-      verified: verifiedList.filter((v) => v.verification.status === "verified").length,
-      warnings: verifiedList.filter((v) => v.verification.status === "warning").length,
-      incompatible: verifiedList.filter((v) => v.verification.status === "incompatible").length,
-    };
-
-    res.status(200).json({
-      success: true,
-      summary,
-      data: verifiedList,
     });
   } catch (error) {
     next(error);
@@ -393,7 +283,7 @@ router.post("/bulk-publish", protect, requireAdmin, async (req, res, next) => {
 
     res.status(201).json({
       success: true,
-      message: `Published ${combos.length} approved combo products to MongoDB`,
+      message: `Published ${combos.length} combo products to store!`,
       inserted: result.upsertedCount || 0,
       updated: result.modifiedCount || 0,
     });
