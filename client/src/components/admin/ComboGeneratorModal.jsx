@@ -100,9 +100,9 @@ const ComboGeneratorModal = ({ open, onClose, onPublished }) => {
       const payloadCombos = [];
       for (let i = 0; i < chosen.length; i++) {
         const c = chosen[i];
-        setProgressText(`Preparing merged PNG (${i + 1}/${chosen.length})...`);
+        setProgressText(`Preparing image (${i + 1}/${chosen.length})...`);
 
-        const pngDataUrl =
+        const mergedUrl =
           mergedImages[c.sku] ||
           (await generateMergedComboPng({
             inverterImage: c.inverter?.image,
@@ -114,7 +114,7 @@ const ComboGeneratorModal = ({ open, onClose, onPublished }) => {
           }));
 
         const images = [
-          pngDataUrl,
+          mergedUrl,
           c.inverter?.image,
           c.battery?.image,
         ].filter(Boolean);
@@ -125,16 +125,27 @@ const ComboGeneratorModal = ({ open, onClose, onPublished }) => {
         });
       }
 
-      setProgressText("Publishing combos to store...");
-      const { data } = await api.post("/admin/combos/bulk-publish", {
-        combos: payloadCombos,
-      });
+      // Publish in batches of 10 so request payload never exceeds server limit
+      const BATCH_SIZE = 10;
+      let publishedCount = 0;
+      for (let i = 0; i < payloadCombos.length; i += BATCH_SIZE) {
+        const batch = payloadCombos.slice(i, i + BATCH_SIZE);
+        setProgressText(
+          `Saving combos ${i + 1}–${Math.min(i + BATCH_SIZE, payloadCombos.length)} of ${payloadCombos.length}...`
+        );
+        await api.post("/admin/combos/bulk-publish", { combos: batch });
+        publishedCount += batch.length;
+      }
 
-      toast.success(data?.message || `Published ${chosen.length} combos!`);
+      toast.success(`Published ${publishedCount} combo products to store!`);
       onPublished?.();
       onClose();
     } catch (error) {
-      toast.error(error.response?.data?.message || "Bulk publish failed");
+      toast.error(
+        error.response?.data?.message ||
+          error.message ||
+          "Bulk publish failed"
+      );
     } finally {
       setPublishing(false);
       setProgressText("");
@@ -157,7 +168,7 @@ const ComboGeneratorModal = ({ open, onClose, onPublished }) => {
               </h2>
             </div>
             <p className="text-xs text-gray-500 mt-0.5">
-              Matches active inverters & batteries by voltage, merges PNG images, and applies combo discount.
+              Matches active inverters &amp; batteries by voltage, merges combo images, and applies discount.
             </p>
           </div>
 
@@ -200,12 +211,15 @@ const ComboGeneratorModal = ({ open, onClose, onPublished }) => {
             <div className="py-20 text-center">
               <div className="animate-spin h-8 w-8 border-4 border-blue-600 border-t-transparent rounded-full mx-auto mb-3" />
               <p className="text-sm font-semibold text-gray-700">
-                Matching inverters & batteries and generating merged PNGs...
+                Matching inverters &amp; batteries and generating combo images...
               </p>
             </div>
           ) : combos.length === 0 ? (
             <div className="py-16 text-center text-sm text-gray-500">
-              No compatible inverter & battery pairs found. (MongoDB scanned: {diagnostics?.totalProducts ?? 0} total products, {diagnostics?.invertersFound ?? 0} inverters, {diagnostics?.batteriesFound ?? 0} inverter batteries).
+              No compatible inverter &amp; battery pairs found. (MongoDB scanned:{" "}
+              {diagnostics?.totalProducts ?? 0} total products,{" "}
+              {diagnostics?.invertersFound ?? 0} inverters,{" "}
+              {diagnostics?.batteriesFound ?? 0} inverter batteries).
             </div>
           ) : (
             <>
@@ -225,7 +239,7 @@ const ComboGeneratorModal = ({ open, onClose, onPublished }) => {
                   </span>
                 </button>
                 <span className="text-gray-400">
-                  Purchase cost & profit margins stay hidden from customer listings
+                  Purchase cost &amp; profit margins stay hidden from customer listings
                 </span>
               </div>
 
@@ -234,8 +248,8 @@ const ComboGeneratorModal = ({ open, onClose, onPublished }) => {
                   <thead>
                     <tr className="bg-gray-50 border-b border-gray-200 text-gray-500 uppercase font-bold">
                       <th className="py-3 px-3 w-10">Pick</th>
-                      <th className="py-3 px-3">Merged Combo PNG</th>
-                      <th className="py-3 px-3">Combo Listing Title & Application</th>
+                      <th className="py-3 px-3">Merged Combo Image</th>
+                      <th className="py-3 px-3">Combo Listing Title &amp; Application</th>
                       <th className="py-3 px-3">Specs</th>
                       <th className="py-3 px-3">Combo Price (₹)</th>
                       <th className="py-3 px-3 text-center">Stock</th>
@@ -275,8 +289,8 @@ const ComboGeneratorModal = ({ open, onClose, onPublished }) => {
                                 />
                                 <a
                                   href={pngUrl}
-                                  download={`${c.sku}.png`}
-                                  title="Download merged PNG"
+                                  download={`${c.sku}.jpg`}
+                                  title="Download combo image"
                                   className="absolute bottom-1 right-1 p-1 rounded bg-gray-900/80 text-white opacity-0 group-hover:opacity-100 transition-opacity"
                                 >
                                   <Download size={12} />
@@ -352,8 +366,8 @@ const ComboGeneratorModal = ({ open, onClose, onPublished }) => {
           )}
         </div>
 
-        <div className="p-4 border-t border-gray-100 flex flex-wrap items-center justify-between gap-3 bg-gray-50/70 rounded-b-2xl">
-          <span className="text-xs font-semibold text-blue-600">
+        <div className="p-4 border-t border-gray-200 flex flex-wrap items-center justify-between gap-3 bg-gray-100 rounded-b-2xl">
+          <span className="text-xs font-bold text-blue-700">
             {progressText}
           </span>
 
@@ -362,7 +376,8 @@ const ComboGeneratorModal = ({ open, onClose, onPublished }) => {
               type="button"
               onClick={onClose}
               disabled={publishing}
-              className="px-4 py-2 rounded-xl border border-gray-200 bg-white text-xs font-bold text-gray-700 hover:bg-gray-50 cursor-pointer"
+              style={{ backgroundColor: "#ffffff", color: "#1f2937" }}
+              className="px-4 py-2.5 rounded-xl border border-gray-300 text-xs font-bold hover:bg-gray-50 cursor-pointer"
             >
               Cancel
             </button>
@@ -372,10 +387,10 @@ const ComboGeneratorModal = ({ open, onClose, onPublished }) => {
               disabled={publishing || selectedSkus.size === 0}
               style={{
                 backgroundColor:
-                  publishing || selectedSkus.size === 0 ? "#94a3b8" : "#059669",
+                  publishing || selectedSkus.size === 0 ? "#64748b" : "#0f172a",
                 color: "#ffffff",
               }}
-              className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-extrabold shadow-md transition-all cursor-pointer disabled:cursor-not-allowed"
+              className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold shadow-md transition-all cursor-pointer disabled:cursor-not-allowed"
             >
               <UploadCloud size={17} />
               <span>
@@ -392,5 +407,3 @@ const ComboGeneratorModal = ({ open, onClose, onPublished }) => {
 };
 
 export default ComboGeneratorModal;
-
-

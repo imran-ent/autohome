@@ -12,17 +12,17 @@ const drawContain = (ctx, img, boxX, boxY, boxW, boxH, fallbackLabel) => {
   if (!img) {
     ctx.fillStyle = "#f1f5f9";
     ctx.beginPath();
-    ctx.roundRect(boxX + 16, boxY + 24, boxW - 32, boxH - 48, 16);
+    ctx.roundRect(boxX + 14, boxY + 20, boxW - 28, boxH - 40, 14);
     ctx.fill();
 
     ctx.fillStyle = "#64748b";
-    ctx.font = "bold 16px sans-serif";
+    ctx.font = "bold 15px sans-serif";
     ctx.textAlign = "center";
     ctx.fillText(fallbackLabel, boxX + boxW / 2, boxY + boxH / 2);
     return;
   }
 
-  const scale = Math.min((boxW - 32) / img.width, (boxH - 32) / img.height);
+  const scale = Math.min((boxW - 24) / img.width, (boxH - 24) / img.height);
   const w = img.width * scale;
   const h = img.height * scale;
   const x = boxX + (boxW - w) / 2;
@@ -39,8 +39,8 @@ export const generateMergedComboPng = async ({
   ahCapacity = 150,
 }) => {
   const canvas = document.createElement("canvas");
-  canvas.width = 800;
-  canvas.height = 520;
+  canvas.width = 720;
+  canvas.height = 468;
   const ctx = canvas.getContext("2d");
 
   ctx.fillStyle = "#ffffff";
@@ -52,21 +52,21 @@ export const generateMergedComboPng = async ({
 
   ctx.fillStyle = "#0f172a";
   ctx.beginPath();
-  ctx.roundRect(28, 22, 190, 34, 17);
+  ctx.roundRect(24, 20, 175, 30, 15);
   ctx.fill();
   ctx.fillStyle = "#ffffff";
-  ctx.font = "bold 14px sans-serif";
+  ctx.font = "bold 13px sans-serif";
   ctx.textAlign = "center";
-  ctx.fillText(`${voltage}V • ${ahCapacity}Ah COMBO`, 123, 44);
+  ctx.fillText(`${voltage}V • ${ahCapacity}Ah COMBO`, 111, 40);
 
   if (discountPercent > 0) {
     ctx.fillStyle = "#16a34a";
     ctx.beginPath();
-    ctx.roundRect(canvas.width - 195, 22, 167, 34, 17);
+    ctx.roundRect(canvas.width - 175, 20, 151, 30, 15);
     ctx.fill();
     ctx.fillStyle = "#ffffff";
-    ctx.font = "bold 14px sans-serif";
-    ctx.fillText(`SAVE ${discountPercent}% OFF`, canvas.width - 111, 44);
+    ctx.font = "bold 13px sans-serif";
+    ctx.fillText(`SAVE ${discountPercent}% OFF`, canvas.width - 99, 40);
   }
 
   const [invImg, batImg] = await Promise.all([
@@ -74,34 +74,34 @@ export const generateMergedComboPng = async ({
     loadCorsImage(batteryImage),
   ]);
 
-  drawContain(ctx, invImg, 32, 80, 330, 360, "INVERTER");
-  drawContain(ctx, batImg, 438, 80, 330, 360, "BATTERY");
+  drawContain(ctx, invImg, 28, 72, 296, 324, "INVERTER");
+  drawContain(ctx, batImg, 396, 72, 296, 324, "BATTERY");
 
   ctx.fillStyle = "#2563eb";
   ctx.beginPath();
-  ctx.arc(400, 260, 24, 0, Math.PI * 2);
+  ctx.arc(360, 234, 22, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = "#ffffff";
-  ctx.font = "bold 28px sans-serif";
+  ctx.font = "bold 26px sans-serif";
   ctx.textAlign = "center";
-  ctx.fillText("+", 400, 270);
+  ctx.fillText("+", 360, 243);
 
   if (batteryQty > 1) {
     ctx.fillStyle = "#f59e0b";
     ctx.beginPath();
-    ctx.roundRect(650, 90, 108, 32, 16);
+    ctx.roundRect(584, 80, 98, 28, 14);
     ctx.fill();
     ctx.fillStyle = "#ffffff";
-    ctx.font = "bold 14px sans-serif";
-    ctx.fillText(`${batteryQty}× Batteries`, 704, 111);
+    ctx.font = "bold 13px sans-serif";
+    ctx.fillText(`${batteryQty}× Batteries`, 633, 99);
   }
 
   ctx.fillStyle = "#f8fafc";
-  ctx.fillRect(4, 468, canvas.width - 8, 48);
+  ctx.fillRect(4, 420, canvas.width - 8, 44);
   ctx.fillStyle = "#475569";
-  ctx.font = "bold 14px sans-serif";
+  ctx.font = "bold 13px sans-serif";
   ctx.textAlign = "center";
-  ctx.fillText("AutoHome Batteries • Verified Compatible Backup Combo", 400, 497);
+  ctx.fillText("AutoHome Batteries • Verified Compatible Backup Combo", 360, 447);
 
-  return canvas.toDataURL("image/png", 0.92);
+  return canvas.toDataURL("image/jpeg", 0.82);
 };

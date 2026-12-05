@@ -128,7 +128,7 @@ const AdminProducts = () => {
         search: search.trim() || undefined,
         category: categoryFilter || undefined,
         isActive: "true",
-        limit: 100,
+        limit: 500,
       });
       const data = response.data?.data?.products || response.data?.data || [];
       setProducts(data);
