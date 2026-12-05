@@ -1,3 +1,4 @@
+﻿import comboRoutes from "./routes/comboRoutes.js";
 import "dotenv/config";
 import http from "http";
 import https from "https";
@@ -78,6 +79,7 @@ const aiLimiter = rateLimit({
 // Routes
 app.use("/api/auth", authLimiter, authRoutes);
 app.use("/api/products", productRoutes);
+app.use("/api/admin/combos", comboRoutes);
 app.use("/api/orders", orderRoutes);
 app.use("/api/admin/orders", orderRoutes);
 app.use("/api/ai", aiLimiter, aiRoutes);

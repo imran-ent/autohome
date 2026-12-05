@@ -19,6 +19,7 @@ const ComboGeneratorModal = ({ open, onClose, onPublished }) => {
   const [publishing, setPublishing] = useState(false);
   const [progressText, setProgressText] = useState("");
   const [combos, setCombos] = useState([]);
+  const [diagnostics, setDiagnostics] = useState(null);
   const [selectedSkus, setSelectedSkus] = useState(new Set());
   const [mergedImages, setMergedImages] = useState({});
 
@@ -30,6 +31,7 @@ const ComboGeneratorModal = ({ open, onClose, onPublished }) => {
       });
       const list = data?.data || [];
       setCombos(list);
+      setDiagnostics(data?.diagnostics || null);
 
       const initialSelected = new Set(
         list.filter((c) => !c.alreadyExists).map((c) => c.sku)
@@ -203,8 +205,7 @@ const ComboGeneratorModal = ({ open, onClose, onPublished }) => {
             </div>
           ) : combos.length === 0 ? (
             <div className="py-16 text-center text-sm text-gray-500">
-              No compatible inverter & battery pairs found. Make sure you have active products in{" "}
-              <strong>Home Inverter</strong> and <strong>Inverter Batteries</strong> with matching voltages (e.g., 12V or 24V).
+              No compatible inverter & battery pairs found. (MongoDB scanned: {diagnostics?.totalProducts ?? 0} total products, {diagnostics?.invertersFound ?? 0} inverters, {diagnostics?.batteriesFound ?? 0} inverter batteries).
             </div>
           ) : (
             <>
@@ -386,3 +387,4 @@ const ComboGeneratorModal = ({ open, onClose, onPublished }) => {
 };
 
 export default ComboGeneratorModal;
+

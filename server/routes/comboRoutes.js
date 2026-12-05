@@ -14,20 +14,21 @@ const requireAdmin = (req, res, next) => {
   next();
 };
 
-const inferVoltage = (product) => {
+const inferVoltage = (product, isInverter = false) => {
   const stored = Number(product.voltage);
-  if (stored > 0) return stored;
+  if ([12, 24, 36, 48, 72, 96].includes(stored)) return stored;
 
   const text = `${product.name || ""} ${product.subCategory || ""} ${product.description || ""}`;
   const match = text.match(/\b(12|24|36|48|72|96)\s*v(?:olt)?\b/i);
   if (match) return Number(match[1]);
 
-  // Infer from VA rating if voltage wasn't entered (<=1100VA is 12V, 1400-2500VA is 24V)
-  const vaMatch = text.match(/\b(\d{3,4})\s*va\b/i);
-  if (vaMatch) {
-    const va = Number(vaMatch[1]);
-    if (va >= 3000) return 48;
-    if (va >= 1300) return 24;
+  if (isInverter) {
+    const vaMatch = text.match(/\b(\d{3,4})\s*(?:va|kva)\b/i);
+    if (vaMatch) {
+      const val = Number(vaMatch[1]);
+      if (val >= 3000) return 48;
+      if (val >= 1300) return 24;
+    }
   }
 
   return 12;
@@ -63,7 +64,6 @@ const inferApplication = (voltage, ahCapacity) => {
 };
 
 // POST /api/admin/combos/preview
-// Dynamically retrieves all Inverters & Batteries from MongoDB
 router.post("/preview", protect, requireAdmin, async (req, res, next) => {
   try {
     const discountPercent = Math.min(
@@ -81,13 +81,14 @@ router.post("/preview", protect, requireAdmin, async (req, res, next) => {
 
     for (const p of allProducts) {
       const cat = String(p.category || "").trim().toLowerCase();
+      const name = String(p.name || "").trim().toLowerCase();
 
-      if (cat.includes("combo")) {
+      if (cat.includes("combo") || name.includes("combo")) {
         if (p.sku) existingSkus.add(String(p.sku).toUpperCase());
         continue;
       }
 
-      // Exclude automotive/vehicle batteries
+      // Skip vehicle & accessory items
       if (
         cat.includes("car") ||
         cat.includes("bike") ||
@@ -100,10 +101,17 @@ router.post("/preview", protect, requireAdmin, async (req, res, next) => {
         continue;
       }
 
-      if (cat === "home inverter" || cat === "inverters" || cat === "inverter") {
+      // Classify Inverters vs Inverter Batteries
+      if (
+        cat === "home inverter" ||
+        cat === "inverters" ||
+        cat === "inverter" ||
+        (cat.includes("inverter") && !cat.includes("batter"))
+      ) {
         inverters.push(p);
       } else if (
         cat.includes("inverter batter") ||
+        cat.includes("home inverter batter") ||
         cat.includes("lithium") ||
         cat === "batteries"
       ) {
@@ -114,10 +122,10 @@ router.post("/preview", protect, requireAdmin, async (req, res, next) => {
     const previews = [];
 
     for (const inv of inverters) {
-      const invVoltage = inferVoltage(inv);
+      const invVoltage = inferVoltage(inv, true);
 
       for (const bat of batteries) {
-        const batVoltage = inferVoltage(bat);
+        const batVoltage = inferVoltage(bat, false);
 
         if (invVoltage < batVoltage || invVoltage % batVoltage !== 0) {
           continue;
@@ -133,7 +141,7 @@ router.post("/preview", protect, requireAdmin, async (req, res, next) => {
           .toUpperCase();
 
         const qtyLabel = batteryQty > 1 ? `${batteryQty} × ` : "";
-        const name = `${inv.brand} ${inv.name} + ${qtyLabel}${bat.brand} ${bat.name} (${ahCapacity}Ah) Combo`;
+        const comboName = `${inv.brand} ${inv.name} + ${qtyLabel}${bat.brand} ${bat.name} (${ahCapacity}Ah) Combo`;
 
         const baseMrp =
           (Number(inv.mrp) || Number(inv.sellingPrice) || 0) +
@@ -168,7 +176,7 @@ router.post("/preview", protect, requireAdmin, async (req, res, next) => {
         previews.push({
           sku,
           alreadyExists: existingSkus.has(sku),
-          name,
+          name: comboName,
           brand:
             String(inv.brand || "").toLowerCase() === String(bat.brand || "").toLowerCase()
               ? inv.brand
@@ -217,9 +225,12 @@ router.post("/preview", protect, requireAdmin, async (req, res, next) => {
 
     res.status(200).json({
       success: true,
-      totalInDb: allProducts.length,
-      inverterCount: inverters.length,
-      batteryCount: batteries.length,
+      diagnostics: {
+        totalProducts: allProducts.length,
+        invertersFound: inverters.length,
+        batteriesFound: batteries.length,
+        categoriesInDb: [...new Set(allProducts.map((p) => p.category))],
+      },
       count: previews.length,
       data: previews,
     });
