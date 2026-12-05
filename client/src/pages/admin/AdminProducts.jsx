@@ -18,6 +18,7 @@ import Input from "../../components/common/Input.jsx";
 import Select from "../../components/common/Select.jsx";
 import Card from "../../components/common/Card.jsx";
 import ConfirmDialog from "../../components/common/ConfirmDialog.jsx";
+import ComboGeneratorModal from "../../components/admin/ComboGeneratorModal.jsx";
 import { formatCurrency } from "../../utils/helpers.js";
 
 const CATEGORIES = [
@@ -81,6 +82,7 @@ const AdminProducts = () => {
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("");
   const [open, setOpen] = useState(false);
+  const [comboModalOpen, setComboModalOpen] = useState(false);
   const [editMode, setEditMode] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [deleteId, setDeleteId] = useState(null);
@@ -357,13 +359,25 @@ const AdminProducts = () => {
             Add, edit, upload images, and monitor battery inventory &amp; specs
           </p>
         </div>
-        <Button
-          variant="primary"
-          onClick={openCreate}
-          className="flex items-center gap-2 self-start sm:self-auto"
-        >
-          <PlusCircle size={18} /> Add Product
-        </Button>
+
+        <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
+          <button
+            type="button"
+            onClick={() => setComboModalOpen(true)}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-bold shadow-xs transition-colors cursor-pointer"
+          >
+            <Sparkles size={16} />
+            <span>Generate Combos</span>
+          </button>
+
+          <Button
+            variant="primary"
+            onClick={openCreate}
+            className="flex items-center gap-2"
+          >
+            <PlusCircle size={18} /> Add Product
+          </Button>
+        </div>
       </div>
 
       {/* Filter and Search Bar */}
@@ -832,6 +846,13 @@ const AdminProducts = () => {
           </div>
         </div>
       )}
+
+      {/* Automated Combo Generator Modal */}
+      <ComboGeneratorModal
+        open={comboModalOpen}
+        onClose={() => setComboModalOpen(false)}
+        onPublished={() => loadProducts()}
+      />
 
       {/* Delete Confirmation Dialog */}
       <ConfirmDialog
