@@ -7,7 +7,7 @@ const EXAMPLES = [
   "Set stock to 5 for all 150Ah batteries",
   "Reduce combo price by 5%",
   "Increase Exide battery price by 3%",
-  "Clean duplicate brand names",
+  "Set every product to psychological pricing", "Clean duplicate brand names",
 ];
 
 const ProductAiCommandBar = ({ onApplied }) => {
@@ -178,3 +178,4 @@ const ProductAiCommandBar = ({ onApplied }) => {
 };
 
 export default ProductAiCommandBar;
+

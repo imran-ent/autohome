@@ -14,6 +14,24 @@ const requireAdmin = (req, res, next) => {
   next();
 };
 
+const toPsychologicalPrice = (price, mode = "99") => {
+  const num = Math.round(Number(price) || 0);
+  if (num <= 0) return 0;
+
+  const baseHundred = Math.floor(num / 100) * 100;
+  const remainder = num % 100;
+
+  if (mode === "49_99") {
+    if (remainder === 0) return Math.max(49, num - 1);
+    if (remainder <= 49) return baseHundred + 49;
+    return baseHundred + 99;
+  }
+
+  // Default "99" charm pricing (e.g., 1456 -> 1499, 1500 -> 1499, 1501 -> 1599)
+  if (remainder === 0) return Math.max(99, num - 1);
+  return baseHundred + 99;
+};
+
 const parseInstruction = (rawInstruction) => {
   const text = String(rawInstruction || "").trim();
   const lower = text.toLowerCase();
@@ -46,7 +64,7 @@ const parseInstruction = (rawInstruction) => {
   const ahMatch = lower.match(/\b(\d{2,3})\s*ah\b/);
   if (ahMatch) filter.ahCapacity = Number(ahMatch[1]);
 
-  // Quoted keyword filter e.g. 'products containing "jumbo"'
+  // Quoted keyword filter
   const quoteMatch = text.match(/["']([^"']+)["']/);
   if (quoteMatch) {
     keywords.push(quoteMatch[1]);
@@ -55,11 +73,30 @@ const parseInstruction = (rawInstruction) => {
   // 2. Determine requested action
   let action = null;
 
-  // Percentage price increase/decrease/discount
   const pctMatch = lower.match(/(\d+(?:\.\d+)?)\s*%/);
   const flatAmtMatch = lower.match(/(?:by|to|rs\.?|₹)\s*(\d+(?:\.\d+)?)/);
 
-  if (pctMatch && (lower.includes("increase") || lower.includes("raise") || lower.includes("hike") || lower.includes("add"))) {
+  // Psychological / charm pricing (e.g., 1456 -> 1499)
+  if (
+    lower.includes("psychological") ||
+    lower.includes("phycological") ||
+    lower.includes("psychol") ||
+    lower.includes("charm") ||
+    lower.includes("end in 99") ||
+    lower.includes("ending in 99") ||
+    lower.includes("99 pricing") ||
+    /like\s+\d+\s+will\s+be\s+(?:like\s+)?\d*99/.test(lower)
+  ) {
+    const mode = lower.includes("49") ? "49_99" : "99";
+    action = {
+      type: "psychological_price",
+      mode,
+      summary:
+        mode === "49_99"
+          ? "Apply psychological pricing (end in .49 or .99)"
+          : "Apply psychological pricing (end in .99, e.g. 1456 → 1499)",
+    };
+  } else if (pctMatch && (lower.includes("increase") || lower.includes("raise") || lower.includes("hike") || lower.includes("add"))) {
     action = { type: "price_percent", value: Number(pctMatch[1]), summary: `Increase selling price by ${pctMatch[1]}%` };
   } else if (pctMatch && (lower.includes("decrease") || lower.includes("reduce") || lower.includes("discount") || lower.includes("lower") || lower.includes("off"))) {
     action = { type: "price_percent", value: -Number(pctMatch[1]), summary: `Reduce selling price by ${pctMatch[1]}%` };
@@ -107,7 +144,7 @@ router.post("/preview", protect, requireAdmin, async (req, res, next) => {
     if (!instruction || !String(instruction).trim()) {
       return res.status(400).json({
         success: false,
-        message: "Enter an instruction first (e.g., 'Increase stock of all 150Ah batteries to 10')",
+        message: "Enter an instruction first (e.g., 'Set every product to psychological pricing')",
       });
     }
 
@@ -116,7 +153,7 @@ router.post("/preview", protect, requireAdmin, async (req, res, next) => {
       return res.status(400).json({
         success: false,
         message:
-          "Could not understand the action. Try specifying an action like 'increase price by 5%', 'set stock to 12', 'reduce combo price by 500', or 'clean duplicate brand names'.",
+          "Could not understand the action. Try commands like 'set every product to psychological pricing', 'increase price by 5%', or 'set stock to 10'.",
       });
     }
 
@@ -142,6 +179,9 @@ router.post("/preview", protect, requireAdmin, async (req, res, next) => {
         const after = { ...before };
 
         switch (action.type) {
+          case "psychological_price":
+            after.sellingPrice = toPsychologicalPrice(before.sellingPrice, action.mode);
+            break;
           case "price_percent":
             after.sellingPrice = Math.max(
               0,
