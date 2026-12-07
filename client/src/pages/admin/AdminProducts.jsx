@@ -849,7 +849,7 @@ const AdminProducts = () => {
       )}
 
       {/* Automated Combo Generator Modal */}
-      <ProductAiCommandBar onApplied={() => loadProducts()} />
+            <ProductAiCommandBar onApplied={() => loadProducts()} />
       <ComboGeneratorModal
         open={comboModalOpen}
         onClose={() => setComboModalOpen(false)}
@@ -871,5 +871,6 @@ const AdminProducts = () => {
 };
 
 export default AdminProducts;
+
 
 
