@@ -1,5 +1,5 @@
 ﻿import { useState } from "react";
-import { Sparkles, Play, Check, X, ArrowRight } from "lucide-react";
+import { Sparkles, Play, Check, X, ArrowRight, Trash2, CheckSquare, Square } from "lucide-react";
 import api from "../../services/api.js";
 import toast from "react-hot-toast";
 
@@ -7,7 +7,8 @@ const EXAMPLES = [
   "Set stock to 5 for all 150Ah batteries",
   "Reduce combo price by 5%",
   "Increase Exide battery price by 3%",
-  "Set every product to psychological pricing", "Clean duplicate brand names",
+  "Set every product to psychological pricing",
+  "Clean duplicate brand names",
 ];
 
 const ProductAiCommandBar = ({ onApplied }) => {
@@ -34,6 +35,19 @@ const ProductAiCommandBar = ({ onApplied }) => {
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleDiscardSingle = (id) => {
+    setPreview((prev) => {
+      if (!prev) return null;
+      const remaining = prev.changes.filter((c) => c._id !== id);
+      if (remaining.length === 0) return null;
+      return {
+        ...prev,
+        changes: remaining,
+        changeCount: remaining.length,
+      };
+    });
   };
 
   const handleApply = async () => {
@@ -66,7 +80,7 @@ const ProductAiCommandBar = ({ onApplied }) => {
             type="text"
             value={instruction}
             onChange={(e) => setInstruction(e.target.value)}
-            placeholder='AI Product Command — e.g. "Set stock to 10 for all 24V combos" or "Increase Exide battery price by 5%"'
+            placeholder='AI Product Command — e.g. "Set stock to 10 for all 24V combos" or "Set every product to psychological pricing"'
             className="w-full pl-10 pr-4 py-2.5 text-xs sm:text-sm text-gray-900 bg-gray-50 border border-gray-200 rounded-xl focus:bg-white focus:outline-none focus:border-blue-600"
           />
         </div>
@@ -104,10 +118,10 @@ const ProductAiCommandBar = ({ onApplied }) => {
           <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
             <div>
               <p className="text-xs font-extrabold text-gray-900">
-                Action: {preview.actionSummary} ({preview.changeCount} products will update)
+                Action: {preview.actionSummary} ({preview.changes.length} products selected to update)
               </p>
               <p className="text-[11px] text-gray-500">
-                Review the before/after values below before confirming.
+                Click <strong>Discard</strong> on any individual row you want to skip, then apply the rest.
               </p>
             </div>
 
@@ -117,7 +131,7 @@ const ProductAiCommandBar = ({ onApplied }) => {
                 onClick={() => setPreview(null)}
                 className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-gray-300 bg-white text-xs font-bold text-gray-700 hover:bg-gray-50 cursor-pointer"
               >
-                <X size={14} /> Discard
+                <X size={14} /> Discard All
               </button>
               <button
                 type="button"
@@ -130,24 +144,25 @@ const ProductAiCommandBar = ({ onApplied }) => {
                 <span>
                   {applying
                     ? "Applying..."
-                    : `Apply to ${preview.changeCount} Products`}
+                    : `Apply to ${preview.changes.length} Products`}
                 </span>
               </button>
             </div>
           </div>
 
-          <div className="max-h-56 overflow-y-auto border border-gray-200 rounded-xl">
+          <div className="max-h-64 overflow-y-auto border border-gray-200 rounded-xl">
             <table className="w-full text-left text-xs border-collapse">
-              <thead className="bg-gray-50 text-gray-500 uppercase font-bold border-b border-gray-200">
+              <thead className="bg-gray-50 text-gray-500 uppercase font-bold border-b border-gray-200 sticky top-0">
                 <tr>
                   <th className="py-2 px-3">Product</th>
                   <th className="py-2 px-3">Price (Before → After)</th>
                   <th className="py-2 px-3">Stock (Before → After)</th>
+                  <th className="py-2 px-3 text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
                 {preview.changes.map((c) => (
-                  <tr key={c._id}>
+                  <tr key={c._id} className="hover:bg-gray-50/80">
                     <td className="py-2 px-3 font-semibold text-gray-900">
                       {c.after.name}
                       <span className="block text-[10px] text-gray-400">{c.sku}</span>
@@ -166,6 +181,17 @@ const ProductAiCommandBar = ({ onApplied }) => {
                         {c.after.currentStock}
                       </span>
                     </td>
+                    <td className="py-2 px-3 text-right whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={() => handleDiscardSingle(c._id)}
+                        title="Skip this product"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 text-[11px] font-bold cursor-pointer transition-colors"
+                      >
+                        <Trash2 size={12} />
+                        <span>Discard</span>
+                      </button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -178,4 +204,3 @@ const ProductAiCommandBar = ({ onApplied }) => {
 };
 
 export default ProductAiCommandBar;
-
