@@ -139,7 +139,14 @@ router.post("/preview", protect, requireAdmin, async (req, res, next) => {
           .toUpperCase();
 
         const qtyLabel = batteryQty > 1 ? `${batteryQty} × ` : "";
-        const comboName = `${inv.brand} ${inv.name} + ${qtyLabel}${bat.brand} ${bat.name} (${ahCapacity}Ah) Combo`;
+        const cleanInv = String(inv.name || "").trim().toLowerCase().startsWith(String(inv.brand || "").trim().toLowerCase())
+          ? String(inv.name || "").trim()
+          : `${inv.brand} ${inv.name}`.trim();
+        const cleanBat = String(bat.name || "").trim().toLowerCase().startsWith(String(bat.brand || "").trim().toLowerCase())
+          ? String(bat.name || "").trim()
+          : `${bat.brand} ${bat.name}`.trim();
+        const rawComboName = `${cleanInv.slice(0, 65)} + ${qtyLabel}${cleanBat.slice(0, 65)} (${ahCapacity}Ah) Combo`;
+        const comboName = rawComboName.slice(0, 175).trim();
 
         const baseMrp =
           (Number(inv.mrp) || Number(inv.sellingPrice) || 0) +
@@ -293,3 +300,4 @@ router.post("/bulk-publish", protect, requireAdmin, async (req, res, next) => {
 });
 
 export default router;
+

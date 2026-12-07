@@ -1,4 +1,4 @@
-import mongoose from "mongoose";
+﻿import mongoose from "mongoose";
 
 const productSchema = new mongoose.Schema(
   {
@@ -6,7 +6,7 @@ const productSchema = new mongoose.Schema(
       type: String,
       required: [true, "Product name is required"],
       trim: true,
-      maxlength: 200,
+      maxlength: 500,
     },
     brand: {
       type: String,
