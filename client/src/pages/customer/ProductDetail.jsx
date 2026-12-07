@@ -1,5 +1,4 @@
-﻿import UpiPaymentModal from "../../components/UpiPaymentModal.jsx";
-import { useState, useEffect, useRef } from "react";
+﻿import { useState, useEffect, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import {
   Battery,
@@ -16,10 +15,13 @@ import {
   Share2,
   Copy,
   Check,
+  ShoppingBag,
 } from "lucide-react";
 import { productService } from "../../services/productService.js";
+import api from "../../services/api.js";
 import { Button } from "../../components/common/Button.jsx";
 import { formatCurrency } from "../../utils/helpers.js";
+import UpiPaymentModal from "../../components/UpiPaymentModal.jsx";
 import toast from "react-hot-toast";
 
 const formatWarranty = (warranty) => {
@@ -39,7 +41,7 @@ const FormattedDescription = ({ text }) => {
   const normalized = String(text)
     .replace(/\r\n/g, "\n")
     .replace(/\t+/g, " ")
-    .replace(/\s*â€¢\s*/g, "\nâ€¢ ")
+    .replace(/\s*•\s*/g, "\n• ")
     .trim();
 
   const rawLines = normalized
@@ -49,52 +51,7 @@ const FormattedDescription = ({ text }) => {
 
   if (rawLines.length === 0) return null;
 
-  const bulletRegex = /^([â€¢\-*âœ“âœ”â–ºâ–ª]|\d+[.)])\s*/;
-  const handleProceedCheckout = () => {
-    if (typeof handleAddToCart === "function") {
-      handleAddToCart();
-    } else if (typeof addToCart === "function" && product) {
-      addToCart(product, typeof quantity !== "undefined" ? quantity : 1);
-    }
-    navigate("/checkout");
-  };
-
-  const handleInstantUpiBuy = async () => {
-    if (!product?._id) return;
-    setBuyingUpi(true);
-    try {
-      const qty = typeof quantity !== "undefined" ? quantity : 1;
-      const { data } = await api.post("/orders", {
-        items: [
-          {
-            product: product._id,
-            name: product.name,
-            quantity: qty,
-            price: product.sellingPrice,
-          },
-        ],
-        totalAmount: product.sellingPrice * qty,
-        paymentMethod: "UPI",
-      });
-      const createdId = data?.data?._id || data?.order?._id || data?._id;
-      if (createdId) {
-        setUpiOrderId(createdId);
-      } else {
-        handleProceedCheckout();
-      }
-    } catch (err) {
-      if (err?.response?.status === 401) {
-        navigate("/login");
-      } else {
-        // Fallback: add to cart and open Checkout page where shipping address + UPI modal run
-        handleProceedCheckout();
-      }
-    } finally {
-      setBuyingUpi(false);
-    }
-  };
-
-
+  const bulletRegex = /^([•\-*✓✔►▪]|\d+[.)])\s*/;
 
   return (
     <div className="space-y-2.5 text-sm text-gray-700 leading-relaxed">
@@ -109,52 +66,7 @@ const FormattedDescription = ({ text }) => {
           !cleanLine.startsWith("http") &&
           colonIdx < cleanLine.length - 1;
 
-        if (isBullet) {
-  const handleProceedCheckout = () => {
-    if (typeof handleAddToCart === "function") {
-      handleAddToCart();
-    } else if (typeof addToCart === "function" && product) {
-      addToCart(product, typeof quantity !== "undefined" ? quantity : 1);
-    }
-    navigate("/checkout");
-  };
-
-  const handleInstantUpiBuy = async () => {
-    if (!product?._id) return;
-    setBuyingUpi(true);
-    try {
-      const qty = typeof quantity !== "undefined" ? quantity : 1;
-      const { data } = await api.post("/orders", {
-        items: [
-          {
-            product: product._id,
-            name: product.name,
-            quantity: qty,
-            price: product.sellingPrice,
-          },
-        ],
-        totalAmount: product.sellingPrice * qty,
-        paymentMethod: "UPI",
-      });
-      const createdId = data?.data?._id || data?.order?._id || data?._id;
-      if (createdId) {
-        setUpiOrderId(createdId);
-      } else {
-        handleProceedCheckout();
-      }
-    } catch (err) {
-      if (err?.response?.status === 401) {
-        navigate("/login");
-      } else {
-        // Fallback: add to cart and open Checkout page where shipping address + UPI modal run
-        handleProceedCheckout();
-      }
-    } finally {
-      setBuyingUpi(false);
-    }
-  };
-
-
+        if (isBullet) {
           return (
             <div key={index} className="flex items-start gap-2.5 pl-0.5">
               <span className="mt-2 w-1.5 h-1.5 rounded-full bg-navy shrink-0" />
@@ -174,52 +86,7 @@ const FormattedDescription = ({ text }) => {
           );
         }
 
-        if (hasKeyValue) {
-  const handleProceedCheckout = () => {
-    if (typeof handleAddToCart === "function") {
-      handleAddToCart();
-    } else if (typeof addToCart === "function" && product) {
-      addToCart(product, typeof quantity !== "undefined" ? quantity : 1);
-    }
-    navigate("/checkout");
-  };
-
-  const handleInstantUpiBuy = async () => {
-    if (!product?._id) return;
-    setBuyingUpi(true);
-    try {
-      const qty = typeof quantity !== "undefined" ? quantity : 1;
-      const { data } = await api.post("/orders", {
-        items: [
-          {
-            product: product._id,
-            name: product.name,
-            quantity: qty,
-            price: product.sellingPrice,
-          },
-        ],
-        totalAmount: product.sellingPrice * qty,
-        paymentMethod: "UPI",
-      });
-      const createdId = data?.data?._id || data?.order?._id || data?._id;
-      if (createdId) {
-        setUpiOrderId(createdId);
-      } else {
-        handleProceedCheckout();
-      }
-    } catch (err) {
-      if (err?.response?.status === 401) {
-        navigate("/login");
-      } else {
-        // Fallback: add to cart and open Checkout page where shipping address + UPI modal run
-        handleProceedCheckout();
-      }
-    } finally {
-      setBuyingUpi(false);
-    }
-  };
-
-
+        if (hasKeyValue) {
           return (
             <div
               key={index}
@@ -233,52 +100,7 @@ const FormattedDescription = ({ text }) => {
               </span>
             </div>
           );
-        }
-  const handleProceedCheckout = () => {
-    if (typeof handleAddToCart === "function") {
-      handleAddToCart();
-    } else if (typeof addToCart === "function" && product) {
-      addToCart(product, typeof quantity !== "undefined" ? quantity : 1);
-    }
-    navigate("/checkout");
-  };
-
-  const handleInstantUpiBuy = async () => {
-    if (!product?._id) return;
-    setBuyingUpi(true);
-    try {
-      const qty = typeof quantity !== "undefined" ? quantity : 1;
-      const { data } = await api.post("/orders", {
-        items: [
-          {
-            product: product._id,
-            name: product.name,
-            quantity: qty,
-            price: product.sellingPrice,
-          },
-        ],
-        totalAmount: product.sellingPrice * qty,
-        paymentMethod: "UPI",
-      });
-      const createdId = data?.data?._id || data?.order?._id || data?._id;
-      if (createdId) {
-        setUpiOrderId(createdId);
-      } else {
-        handleProceedCheckout();
-      }
-    } catch (err) {
-      if (err?.response?.status === 401) {
-        navigate("/login");
-      } else {
-        // Fallback: add to cart and open Checkout page where shipping address + UPI modal run
-        handleProceedCheckout();
-      }
-    } finally {
-      setBuyingUpi(false);
-    }
-  };
-
-
+        }
 
         return (
           <p key={index} className="text-gray-700 leading-relaxed">
@@ -302,8 +124,6 @@ const WhatsAppIcon = ({ className = "w-4 h-4" }) => (
 );
 
 const ProductDetail = () => {
-  const [upiOrderId, setUpiOrderId] = useState(null);
-  const [buyingUpi, setBuyingUpi] = useState(false);
   const { id } = useParams();
   const navigate = useNavigate();
 
@@ -312,6 +132,12 @@ const ProductDetail = () => {
   const [activeImgIndex, setActiveImgIndex] = useState(0);
   const [shareMenuOpen, setShareMenuOpen] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [upiOrderId, setUpiOrderId] = useState(null);
+  const [buyingUpi, setBuyingUpi] = useState(false);
+  const [showQuickForm, setShowQuickForm] = useState(false);
+  const [customerName, setCustomerName] = useState("");
+  const [customerPhone, setCustomerPhone] = useState("");
+  const [deliveryAddress, setDeliveryAddress] = useState("");
   const shareRef = useRef(null);
 
   useEffect(() => {
@@ -324,56 +150,10 @@ const ProductDetail = () => {
         setShareMenuOpen(false);
       }
     };
-    document.addEventListener("mousedown", handleOutsideClick);
-  const handleProceedCheckout = () => {
-    if (typeof handleAddToCart === "function") {
-      handleAddToCart();
-    } else if (typeof addToCart === "function" && product) {
-      addToCart(product, typeof quantity !== "undefined" ? quantity : 1);
-    }
-    navigate("/checkout");
-  };
-
-  const handleInstantUpiBuy = async () => {
-    if (!product?._id) return;
-    setBuyingUpi(true);
-    try {
-      const qty = typeof quantity !== "undefined" ? quantity : 1;
-      const { data } = await api.post("/orders", {
-        items: [
-          {
-            product: product._id,
-            name: product.name,
-            quantity: qty,
-            price: product.sellingPrice,
-          },
-        ],
-        totalAmount: product.sellingPrice * qty,
-        paymentMethod: "UPI",
-      });
-      const createdId = data?.data?._id || data?.order?._id || data?._id;
-      if (createdId) {
-        setUpiOrderId(createdId);
-      } else {
-        handleProceedCheckout();
-      }
-    } catch (err) {
-      if (err?.response?.status === 401) {
-        navigate("/login");
-      } else {
-        // Fallback: add to cart and open Checkout page where shipping address + UPI modal run
-        handleProceedCheckout();
-      }
-    } finally {
-      setBuyingUpi(false);
-    }
-  };
-
-
+    document.addEventListener("mousedown", handleOutsideClick);
     return () => document.removeEventListener("mousedown", handleOutsideClick);
   }, []);
 
-  // Inject Google Product Rich Snippet (JSON-LD) & dynamic SEO tags
   useEffect(() => {
     if (!product) return;
 
@@ -436,52 +216,7 @@ const ProductDetail = () => {
       script.type = "application/ld+json";
       document.head.appendChild(script);
     }
-    script.textContent = JSON.stringify(schema);
-  const handleProceedCheckout = () => {
-    if (typeof handleAddToCart === "function") {
-      handleAddToCart();
-    } else if (typeof addToCart === "function" && product) {
-      addToCart(product, typeof quantity !== "undefined" ? quantity : 1);
-    }
-    navigate("/checkout");
-  };
-
-  const handleInstantUpiBuy = async () => {
-    if (!product?._id) return;
-    setBuyingUpi(true);
-    try {
-      const qty = typeof quantity !== "undefined" ? quantity : 1;
-      const { data } = await api.post("/orders", {
-        items: [
-          {
-            product: product._id,
-            name: product.name,
-            quantity: qty,
-            price: product.sellingPrice,
-          },
-        ],
-        totalAmount: product.sellingPrice * qty,
-        paymentMethod: "UPI",
-      });
-      const createdId = data?.data?._id || data?.order?._id || data?._id;
-      if (createdId) {
-        setUpiOrderId(createdId);
-      } else {
-        handleProceedCheckout();
-      }
-    } catch (err) {
-      if (err?.response?.status === 401) {
-        navigate("/login");
-      } else {
-        // Fallback: add to cart and open Checkout page where shipping address + UPI modal run
-        handleProceedCheckout();
-      }
-    } finally {
-      setBuyingUpi(false);
-    }
-  };
-
-
+    script.textContent = JSON.stringify(schema);
 
     return () => {
       const existing = document.getElementById("product-jsonld");
@@ -495,59 +230,60 @@ const ProductDetail = () => {
       const response = await productService.getById(id);
       const data = response.data?.data?.product || response.data?.data || response.data;
       setProduct(data);
-    } catch (error) {
+    } catch {
       toast.error("Failed to load product details");
     } finally {
       setLoading(false);
     }
   };
 
-  if (loading) {
-  const handleProceedCheckout = () => {
-    if (typeof handleAddToCart === "function") {
-      handleAddToCart();
-    } else if (typeof addToCart === "function" && product) {
-      addToCart(product, typeof quantity !== "undefined" ? quantity : 1);
-    }
-    navigate("/checkout");
-  };
-
-  const handleInstantUpiBuy = async () => {
+  const handleBuyNow = async (e) => {
+    e?.preventDefault();
     if (!product?._id) return;
+
+    const unitPrice = Number(product.sellingPrice || product.price || 0);
     setBuyingUpi(true);
     try {
-      const qty = typeof quantity !== "undefined" ? quantity : 1;
       const { data } = await api.post("/orders", {
         items: [
           {
             product: product._id,
             name: product.name,
-            quantity: qty,
-            price: product.sellingPrice,
+            quantity: 1,
+            price: unitPrice,
           },
         ],
-        totalAmount: product.sellingPrice * qty,
+        totalAmount: unitPrice,
         paymentMethod: "UPI",
+        shippingAddress: {
+          fullName: customerName.trim() || "Customer",
+          phone: customerPhone.trim() || "9999999999",
+          address: deliveryAddress.trim() || "Pernambut Store Pickup / Local Delivery",
+          city: "Pernambut",
+          pincode: "635810",
+        },
       });
       const createdId = data?.data?._id || data?.order?._id || data?._id;
       if (createdId) {
+        setShowQuickForm(false);
         setUpiOrderId(createdId);
       } else {
-        handleProceedCheckout();
+        toast.error("Could not initialize payment session");
       }
     } catch (err) {
       if (err?.response?.status === 401) {
+        toast.error("Please login to complete your order");
         navigate("/login");
       } else {
-        // Fallback: add to cart and open Checkout page where shipping address + UPI modal run
-        handleProceedCheckout();
+        setShowQuickForm(true);
+        toast.error(err?.response?.data?.message || "Please enter delivery details to continue");
       }
     } finally {
       setBuyingUpi(false);
     }
   };
 
-
+  if (loading) {
     return (
       <div className="max-w-7xl mx-auto pt-32 sm:pt-36 pb-16 px-4">
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 animate-pulse">
@@ -564,52 +300,7 @@ const ProductDetail = () => {
     );
   }
 
-  if (!product) {
-  const handleProceedCheckout = () => {
-    if (typeof handleAddToCart === "function") {
-      handleAddToCart();
-    } else if (typeof addToCart === "function" && product) {
-      addToCart(product, typeof quantity !== "undefined" ? quantity : 1);
-    }
-    navigate("/checkout");
-  };
-
-  const handleInstantUpiBuy = async () => {
-    if (!product?._id) return;
-    setBuyingUpi(true);
-    try {
-      const qty = typeof quantity !== "undefined" ? quantity : 1;
-      const { data } = await api.post("/orders", {
-        items: [
-          {
-            product: product._id,
-            name: product.name,
-            quantity: qty,
-            price: product.sellingPrice,
-          },
-        ],
-        totalAmount: product.sellingPrice * qty,
-        paymentMethod: "UPI",
-      });
-      const createdId = data?.data?._id || data?.order?._id || data?._id;
-      if (createdId) {
-        setUpiOrderId(createdId);
-      } else {
-        handleProceedCheckout();
-      }
-    } catch (err) {
-      if (err?.response?.status === 401) {
-        navigate("/login");
-      } else {
-        // Fallback: add to cart and open Checkout page where shipping address + UPI modal run
-        handleProceedCheckout();
-      }
-    } finally {
-      setBuyingUpi(false);
-    }
-  };
-
-
+  if (!product) {
     return (
       <div className="max-w-7xl mx-auto pt-32 sm:pt-36 pb-16 px-4 text-center">
         <h2 className="text-2xl font-bold text-gray-900 mb-4">Product Not Found</h2>
@@ -657,7 +348,7 @@ const ProductDetail = () => {
       : `https://autohomebatteries.in/products/${product._id}`;
 
   const shareText = `Check out *${product.name}* (${product.brand}${
-    product.ahCapacity > 0 ? ` â€¢ ${product.ahCapacity}Ah` : ""
+    product.ahCapacity > 0 ? ` • ${product.ahCapacity}Ah` : ""
   }) at AutoHome Batteries${
     actualPrice > 0 ? ` for ${formatCurrency(actualPrice)}` : ""
   }:`;
@@ -708,52 +399,7 @@ const ProductDetail = () => {
     } else {
       handleCopyLink();
     }
-  };
-  const handleProceedCheckout = () => {
-    if (typeof handleAddToCart === "function") {
-      handleAddToCart();
-    } else if (typeof addToCart === "function" && product) {
-      addToCart(product, typeof quantity !== "undefined" ? quantity : 1);
-    }
-    navigate("/checkout");
   };
-
-  const handleInstantUpiBuy = async () => {
-    if (!product?._id) return;
-    setBuyingUpi(true);
-    try {
-      const qty = typeof quantity !== "undefined" ? quantity : 1;
-      const { data } = await api.post("/orders", {
-        items: [
-          {
-            product: product._id,
-            name: product.name,
-            quantity: qty,
-            price: product.sellingPrice,
-          },
-        ],
-        totalAmount: product.sellingPrice * qty,
-        paymentMethod: "UPI",
-      });
-      const createdId = data?.data?._id || data?.order?._id || data?._id;
-      if (createdId) {
-        setUpiOrderId(createdId);
-      } else {
-        handleProceedCheckout();
-      }
-    } catch (err) {
-      if (err?.response?.status === 401) {
-        navigate("/login");
-      } else {
-        // Fallback: add to cart and open Checkout page where shipping address + UPI modal run
-        handleProceedCheckout();
-      }
-    } finally {
-      setBuyingUpi(false);
-    }
-  };
-
-
 
   return (
     <div className="min-h-screen bg-gray-50/60 pt-32 sm:pt-36 pb-20 px-4 sm:px-6 lg:px-8">
@@ -767,26 +413,6 @@ const ProductDetail = () => {
             <ArrowLeft size={16} className="group-hover:-translate-x-1 transition-transform" />
             <span>Back to Catalog</span>
           </button>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mt-3">
-              <button
-                type="button"
-                onClick={handleInstantUpiBuy}
-                disabled={buyingUpi || product?.currentStock <= 0}
-                style={{ backgroundColor: "#059669", color: "#ffffff" }}
-                className="w-full py-3 px-4 rounded-xl text-xs sm:text-sm font-extrabold shadow-xs hover:opacity-95 cursor-pointer flex items-center justify-center gap-2"
-              >
-                <span>{buyingUpi ? "Opening UPI..." : "Instant Pay via UPI (0% Fee)"}</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleProceedCheckout}
-                disabled={product?.currentStock <= 0}
-                style={{ backgroundColor: "#0f172a", color: "#ffffff" }}
-                className="w-full py-3 px-4 rounded-xl text-xs sm:text-sm font-extrabold shadow-xs hover:opacity-95 cursor-pointer flex items-center justify-center gap-2"
-              >
-                <span>Buy Now / Checkout →</span>
-              </button>
-            </div>
 
           <div ref={shareRef} className="relative">
             <button
@@ -931,7 +557,7 @@ const ProductDetail = () => {
                   {product.category}
                 </span>
                 {product.brand && (
-                  <span className="text-xs font-semibold text-gray-500"> â€¢ {product.brand}</span>
+                  <span className="text-xs font-semibold text-gray-500"> • {product.brand}</span>
                 )}
               </div>
               <h1 className="text-2xl sm:text-3xl font-extrabold text-gray-900 tracking-tight">
@@ -989,7 +615,72 @@ const ProductDetail = () => {
             </div>
 
             {/* Action Buttons (Placed Above Description & Specs) */}
-            <div className="space-y-2.5">
+            <div className="space-y-3">
+              <button
+                type="button"
+                onClick={handleBuyNow}
+                disabled={buyingUpi || isOutOfStock}
+                style={{
+                  backgroundColor: isOutOfStock ? "#94a3b8" : "#0f172a",
+                  color: "#ffffff",
+                }}
+                className="w-full flex items-center justify-center gap-2 px-6 py-3.5 text-sm font-extrabold rounded-xl hover:opacity-95 transition-opacity shadow-xs cursor-pointer disabled:cursor-not-allowed"
+              >
+                <ShoppingBag size={18} />
+                <span>
+                  {isOutOfStock
+                    ? "Out of Stock"
+                    : buyingUpi
+                    ? "Opening Payment..."
+                    : "Buy Now"}
+                </span>
+              </button>
+
+              {showQuickForm && (
+                <form
+                  onSubmit={handleBuyNow}
+                  className="p-4 rounded-2xl bg-white border border-gray-200 space-y-2.5 shadow-xs"
+                >
+                  <p className="text-xs font-extrabold text-gray-900">
+                    Enter Delivery Details to Pay via UPI
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <input
+                      type="text"
+                      required
+                      value={customerName}
+                      onChange={(e) => setCustomerName(e.target.value)}
+                      placeholder="Your Full Name"
+                      className="px-3 py-2 text-xs border border-gray-300 rounded-xl focus:outline-none focus:border-blue-600"
+                    />
+                    <input
+                      type="tel"
+                      required
+                      value={customerPhone}
+                      onChange={(e) => setCustomerPhone(e.target.value)}
+                      placeholder="Mobile Number"
+                      className="px-3 py-2 text-xs border border-gray-300 rounded-xl focus:outline-none focus:border-blue-600"
+                    />
+                  </div>
+                  <input
+                    type="text"
+                    required
+                    value={deliveryAddress}
+                    onChange={(e) => setDeliveryAddress(e.target.value)}
+                    placeholder="Delivery Address / Area"
+                    className="w-full px-3 py-2 text-xs border border-gray-300 rounded-xl focus:outline-none focus:border-blue-600"
+                  />
+                  <button
+                    type="submit"
+                    disabled={buyingUpi}
+                    style={{ backgroundColor: "#059669", color: "#ffffff" }}
+                    className="w-full py-2.5 rounded-xl text-xs font-extrabold cursor-pointer"
+                  >
+                    {buyingUpi ? "Preparing UPI QR..." : "Proceed to UPI QR Payment"}
+                  </button>
+                </form>
+              )}
+
               <div className="flex gap-3">
                 <a
                   href={waLink}
@@ -1084,7 +775,8 @@ const ProductDetail = () => {
             )}
           </div>
         </div>
-      </div>
+      </div>
+
       <UpiPaymentModal
         open={Boolean(upiOrderId)}
         orderId={upiOrderId}
@@ -1099,5 +791,3 @@ const ProductDetail = () => {
 };
 
 export default ProductDetail;
-
-
