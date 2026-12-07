@@ -154,7 +154,10 @@ const updateStock = asyncHandler(async (req, res) => {
 
   const previousStock = product.currentStock;
 
-  if (currentStock !== undefined) product.currentStock = Number(currentStock);
+  if (currentStock !== undefined) {
+    product.currentStock = Number(currentStock);
+    product.reservedStock = 0;
+  }
   if (minStockLevel !== undefined)
     product.minStockLevel = Number(minStockLevel);
   if (supplierAvailable !== undefined)
@@ -186,3 +189,4 @@ export {
   deleteProduct,
   updateStock,
 };
+

@@ -140,7 +140,7 @@ const productSchema = new mongoose.Schema(
 
 // Virtual: available stock
 productSchema.virtual("availableStock").get(function () {
-  return Math.max(0, this.currentStock - this.reservedStock);
+  return Math.max(0, Number(this.currentStock || 0));
 });
 
 // Virtual: stock status
@@ -161,3 +161,4 @@ productSchema.index({ brand: 1 });
 const Product = mongoose.model("Product", productSchema);
 
 export default Product;
+

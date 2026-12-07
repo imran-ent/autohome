@@ -267,6 +267,7 @@ router.post("/apply", protect, requireAdmin, async (req, res, next) => {
           $set: {
             sellingPrice: Number(item.after.sellingPrice),
             currentStock: Number(item.after.currentStock),
+            reservedStock: 0,
             isActive: Boolean(item.after.isActive),
             warranty: String(item.after.warranty || ""),
             name: String(item.after.name || "").slice(0, 500),
@@ -287,3 +288,4 @@ router.post("/apply", protect, requireAdmin, async (req, res, next) => {
 });
 
 export default router;
+
