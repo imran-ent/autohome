@@ -1,4 +1,5 @@
-﻿import aiProductCommandRoutes from "./routes/aiProductCommandRoutes.js";
+﻿import upiPaymentRoutes from "./routes/upiPaymentRoutes.js";
+import aiProductCommandRoutes from "./routes/aiProductCommandRoutes.js";
 import comboRoutes from "./routes/comboRoutes.js";
 import "dotenv/config";
 import http from "http";
@@ -80,6 +81,7 @@ const aiLimiter = rateLimit({
 // Routes
 app.use("/api/auth", authLimiter, authRoutes);
 app.use("/api/products", productRoutes);
+app.use("/api/payments/upi", upiPaymentRoutes);
 app.use("/api/admin/products/ai-instruction", aiProductCommandRoutes);
 app.use("/api/admin/combos", comboRoutes);
 app.use("/api/orders", orderRoutes);
@@ -121,5 +123,6 @@ if (process.env.NODE_ENV === "production" && externalUrl) {
 }
 
 export default app;
+
 
 

@@ -241,43 +241,28 @@ const ProductDetail = () => {
     e?.preventDefault();
     if (!product?._id) return;
 
-    const unitPrice = Number(product.sellingPrice || product.price || 0);
     setBuyingUpi(true);
     try {
-      const { data } = await api.post("/orders", {
-        items: [
-          {
-            product: product._id,
-            name: product.name,
-            quantity: 1,
-            price: unitPrice,
-          },
-        ],
-        totalAmount: unitPrice,
-        paymentMethod: "UPI",
-        shippingAddress: {
-          fullName: customerName.trim() || "Customer",
-          phone: customerPhone.trim() || "9999999999",
-          address: deliveryAddress.trim() || "Pernambut Store Pickup / Local Delivery",
-          city: "Pernambut",
-          pincode: "635810",
-        },
+      const { data } = await api.post("/payments/upi/direct-session", {
+        productId: product._id,
+        quantity: 1,
+        customerName: customerName.trim() || "Customer",
+        customerPhone: customerPhone.trim() || "9999999999",
+        deliveryAddress: deliveryAddress.trim() || "Pernambut Store Pickup / Local Delivery",
       });
-      const createdId = data?.data?.order?._id || data?.data?._id || data?.order?._id || data?._id;
+      const createdId = data?.data?.orderId || data?.data?._id || data?._id;
       if (createdId) {
         setShowQuickForm(false);
         setUpiOrderId(createdId);
       } else {
-        toast.error("Could not initialize payment session");
+        toast.error(data?.message || "Could not initialize payment session");
       }
     } catch (err) {
-      if (err?.response?.status === 401) {
-        toast.error("Please login to complete your order");
-        navigate("/login");
-      } else {
-        setShowQuickForm(true);
-        toast.error(err?.response?.data?.message || "Please enter delivery details to continue");
-      }
+      toast.error(
+        err?.response?.data?.message ||
+          err?.message ||
+          "Could not reach payment server. Please try again."
+      );
     } finally {
       setBuyingUpi(false);
     }
@@ -318,7 +303,18 @@ const ProductDetail = () => {
       ? [product.image]
       : [];
 
-  const availableStock = product.availableStock ?? product.currentStock ?? 0;
+  const rawStock =
+    product.availableStock ??
+    product.currentStock ??
+    product.stock ??
+    product.quantity ??
+    product.trayStock;
+  const availableStock =
+    rawStock !== undefined && rawStock !== null && rawStock !== ""
+      ? Number(rawStock)
+      : product.inStock === false
+      ? 0
+      : 1;
   const isOutOfStock = availableStock <= 0;
 
   const actualPrice = Number(product.sellingPrice || product.price || 0);
@@ -791,4 +787,5 @@ const ProductDetail = () => {
 };
 
 export default ProductDetail;
+
 
