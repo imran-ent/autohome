@@ -303,16 +303,24 @@ const ProductDetail = () => {
       ? [product.image]
       : [];
 
-  const rawStock =
-    product.availableStock ??
-    product.currentStock ??
-    product.stock ??
-    product.quantity ??
-    product.trayStock;
+  const stockCandidates = [
+    product.availableStock,
+    product.currentStock,
+    product.stock,
+    product.countInStock,
+    product.totalStock,
+    product.quantity,
+    product.trayStock,
+    product.units,
+  ].filter((v) => v !== undefined && v !== null && v !== "" && !Number.isNaN(Number(v)));
+
+  const positiveStock = stockCandidates.find((v) => Number(v) > 0);
   const availableStock =
-    rawStock !== undefined && rawStock !== null && rawStock !== ""
-      ? Number(rawStock)
-      : product.inStock === false
+    positiveStock !== undefined
+      ? Number(positiveStock)
+      : stockCandidates.length > 0
+      ? Number(stockCandidates[0])
+      : product.inStock === false || product.isAvailable === false
       ? 0
       : 1;
   const isOutOfStock = availableStock <= 0;
@@ -787,5 +795,6 @@ const ProductDetail = () => {
 };
 
 export default ProductDetail;
+
 
 

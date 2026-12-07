@@ -23,7 +23,12 @@ router.post("/direct-session", async (req, res) => {
     const unitPrice = Number(product.sellingPrice || product.price || 0);
     const totalAmount = unitPrice * qty;
 
+        const uniqueSuffix = `${Date.now()}${Math.floor(1000 + Math.random() * 9000)}`;
+    const generatedBookingId = `BK-${uniqueSuffix}`;
+
     const orderPayload = {
+      bookingId: generatedBookingId,
+      orderNumber: generatedBookingId,
       items: [
         {
           product: product._id,
@@ -246,3 +251,4 @@ router.post("/webhook", async (req, res) => {
 });
 
 export default router;
+
