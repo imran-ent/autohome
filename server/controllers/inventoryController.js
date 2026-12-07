@@ -1,4 +1,4 @@
-import asyncHandler from "../utils/asyncHandler.js";
+﻿import asyncHandler from "../utils/asyncHandler.js";
 import Product from "../models/Product.js";
 import StockTransaction from "../models/StockTransaction.js";
 import { sendSuccess, sendError } from "../utils/responseHelper.js";
@@ -74,7 +74,7 @@ const getStockTransactions = asyncHandler(async (req, res) => {
   const transactions = await StockTransaction.find(filter)
     .populate("product", "name sku")
     .populate("createdBy", "name")
-    .sort({ createdAt: -1 })
+    .sort({ sellingPrice: 1, createdAt: -1 })
     .skip(skip)
     .limit(limitNum);
 
@@ -89,3 +89,4 @@ const getStockTransactions = asyncHandler(async (req, res) => {
 });
 
 export { getInventory, updateInventory, getStockTransactions };
+

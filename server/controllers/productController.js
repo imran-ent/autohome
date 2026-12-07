@@ -1,4 +1,4 @@
-import mongoose from "mongoose";
+﻿import mongoose from "mongoose";
 import asyncHandler from "../utils/asyncHandler.js";
 import Product from "../models/Product.js";
 import { sendSuccess, sendError } from "../utils/responseHelper.js";
@@ -71,7 +71,7 @@ const getProducts = asyncHandler(async (req, res) => {
   const skip = (pageNum - 1) * limitNum;
 
   const products = await Product.find(filter)
-    .sort({ createdAt: -1 })
+    .sort({ sellingPrice: 1, createdAt: -1 })
     .skip(skip)
     .limit(limitNum);
 
