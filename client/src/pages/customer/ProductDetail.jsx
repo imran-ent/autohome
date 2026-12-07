@@ -263,7 +263,7 @@ const ProductDetail = () => {
           pincode: "635810",
         },
       });
-      const createdId = data?.data?._id || data?.order?._id || data?._id;
+      const createdId = data?.data?.order?._id || data?.data?._id || data?.order?._id || data?._id;
       if (createdId) {
         setShowQuickForm(false);
         setUpiOrderId(createdId);
@@ -791,3 +791,4 @@ const ProductDetail = () => {
 };
 
 export default ProductDetail;
+
