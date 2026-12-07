@@ -1,4 +1,5 @@
-﻿import { useState, useEffect } from "react";
+﻿import ProductAiCommandBar from "../../components/admin/ProductAiCommandBar.jsx";
+import { useState, useEffect } from "react";
 import {
   Battery,
   Search,
@@ -848,6 +849,7 @@ const AdminProducts = () => {
       )}
 
       {/* Automated Combo Generator Modal */}
+      <ProductAiCommandBar onApplied={fetchProducts} />
       <ComboGeneratorModal
         open={comboModalOpen}
         onClose={() => setComboModalOpen(false)}
@@ -869,3 +871,4 @@ const AdminProducts = () => {
 };
 
 export default AdminProducts;
+
