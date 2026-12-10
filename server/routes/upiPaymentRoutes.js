@@ -16,7 +16,6 @@ const buildUpiLinks = (amountStr, txnRef) => {
     `&pn=${encodeURIComponent(STORE_UPI_NAME)}` +
     `&am=${amountStr}` +
     `&cu=INR` +
-    `&tr=${encodeURIComponent(txnRef)}` +
     `&tn=${encodeURIComponent(note)}`;
 
   return {
@@ -25,6 +24,7 @@ const buildUpiLinks = (amountStr, txnRef) => {
     phonepeUri: `phonepe://pay?${query}`,
     paytmUri: `paytmmp://pay?${query}`,
   };
+};
 };
 
 // POST /api/payments/upi/direct-session
@@ -291,3 +291,4 @@ router.post("/webhook", async (req, res) => {
 });
 
 export default router;
+

@@ -530,6 +530,13 @@ const CheckoutPage = () => {
               {qrDataUrl && (
                 <div className="inline-block p-3 bg-white border-2 border-gray-200 rounded-2xl">
                   <img src={qrDataUrl} alt="Scan UPI QR" className="w-44 h-44" />
+                  <a
+                    href={qrDataUrl}
+                    download={`AutoHome-UPI-${paymentSession.bookingId}.png`}
+                    className="mt-2 block text-[11px] font-extrabold text-blue-600 hover:underline"
+                  >
+                    Save QR Image (Upload in GPay / PhonePe Gallery)
+                  </a>
                 </div>
               )}
 
@@ -657,3 +664,4 @@ const CheckoutPage = () => {
 };
 
 export default CheckoutPage;
+
