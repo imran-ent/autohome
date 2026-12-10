@@ -55,10 +55,7 @@ function App() {
     <AuthProvider>
       <BrowserRouter>
         <ScrollToTop />
-        <Routes>
-        <Route path="/checkout" element={<CheckoutPage />} />
-        <Route path="/my-orders" element={<OrdersPage />} />
-          {/* Customer public & protected routes */}
+        <Routes>          {/* Customer public & protected routes */}
           <Route path="/" element={<CustomerLayout />}>
             <Route index element={<Home />} />
             <Route path="login" element={<Login />} />
@@ -67,6 +64,7 @@ function App() {
             <Route path="battery-finder" element={<BatteryFinder />} />
             <Route path="compare" element={<Compare />} />
             <Route path="products/:id" element={<ProductDetail />} />
+            <Route path="checkout" element={<CheckoutPage />} />
             <Route path="my-orders" element={<CustomerRoute element={<MyOrders />} />} />
             <Route path="orders" element={<Navigate to="/my-orders" replace />} />
             <Route path="maintenance" element={<Maintenance />} />
@@ -100,4 +98,5 @@ function App() {
 }
 
 export default App;
+
 
