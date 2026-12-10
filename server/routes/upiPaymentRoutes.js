@@ -9,11 +9,28 @@ const STORE_UPI_NAME = process.env.STORE_UPI_NAME || "AutoHome Batteries";
 const WEBHOOK_SECRET = process.env.UPI_WEBHOOK_SECRET || "autohome_upi_secret_2026";
 const AUTO_VERIFY_UTR = String(process.env.UPI_AUTO_VERIFY_UTR || "false").toLowerCase() === "true";
 
+const buildUpiLinks = (amountStr, txnRef) => {
+  const note = `Order ${txnRef}`;
+  const query =
+    `pa=${encodeURIComponent(STORE_UPI_ID)}` +
+    `&pn=${encodeURIComponent(STORE_UPI_NAME)}` +
+    `&am=${amountStr}` +
+    `&cu=INR` +
+    `&tr=${encodeURIComponent(txnRef)}` +
+    `&tn=${encodeURIComponent(note)}`;
+
+  return {
+    upiUri: `upi://pay?${query}`,
+    gpayUri: `tez://upi/pay?${query}`,
+    phonepeUri: `phonepe://pay?${query}`,
+    paytmUri: `paytmmp://pay?${query}`,
+  };
+};
+
 // POST /api/payments/upi/direct-session
-// Creates an order directly from productId (works for both guest & logged-in buyers) and returns the locked UPI session
 router.post("/direct-session", async (req, res) => {
   try {
-    const { productId, quantity = 1, customerName, customerPhone, deliveryAddress } = req.body;
+    const { productId, quantity = 1, customerName, customerPhone, deliveryAddress, city, pincode } = req.body;
     const product = await Product.findById(productId);
     if (!product) {
       return res.status(404).json({ success: false, message: "Product not found" });
@@ -23,7 +40,7 @@ router.post("/direct-session", async (req, res) => {
     const unitPrice = Number(product.sellingPrice || product.price || 0);
     const totalAmount = unitPrice * qty;
 
-        const uniqueSuffix = `${Date.now()}${Math.floor(1000 + Math.random() * 9000)}`;
+    const uniqueSuffix = `${Date.now()}${Math.floor(1000 + Math.random() * 9000)}`;
     const generatedBookingId = `BK-${uniqueSuffix}`;
 
     const orderPayload = {
@@ -33,6 +50,7 @@ router.post("/direct-session", async (req, res) => {
         {
           product: product._id,
           name: product.name,
+          image: product.images?.[0] || product.image || "",
           quantity: qty,
           price: unitPrice,
         },
@@ -43,11 +61,11 @@ router.post("/direct-session", async (req, res) => {
       paymentStatus: "pending",
       status: "Pending",
       shippingAddress: {
-        fullName: String(customerName || "Customer").trim(),
-        phone: String(customerPhone || "9999999999").trim(),
-        address: String(deliveryAddress || "Pernambut Store Pickup / Local Delivery").trim(),
-        city: "Pernambut",
-        pincode: "635810",
+        fullName: String(customerName || "").trim(),
+        phone: String(customerPhone || "").trim(),
+        address: String(deliveryAddress || "").trim(),
+        city: String(city || "Pernambut").trim(),
+        pincode: String(pincode || "635810").trim(),
       },
     };
 
@@ -58,8 +76,7 @@ router.post("/direct-session", async (req, res) => {
     let order;
     try {
       order = await Order.create(orderPayload);
-    } catch (schemaErr) {
-      // Fallback: bypass strict legacy Order schema constraints while still persisting the order in MongoDB
+    } catch {
       const rawInsert = await Order.collection.insertOne({
         ...orderPayload,
         createdAt: new Date(),
@@ -69,34 +86,27 @@ router.post("/direct-session", async (req, res) => {
     }
 
     const amount = totalAmount.toFixed(2);
-    const txnRef = `AH${String(order._id).slice(-10).toUpperCase()}`;
-    const note = `Order ${txnRef}`;
-
-    const upiUri =
-      `upi://pay?pa=${encodeURIComponent(STORE_UPI_ID)}` +
-      `&pn=${encodeURIComponent(STORE_UPI_NAME)}` +
-      `&am=${amount}` +
-      `&cu=INR` +
-      `&tr=${encodeURIComponent(txnRef)}` +
-      `&tn=${encodeURIComponent(note)}`;
+    const txnRef = generatedBookingId;
+    const links = buildUpiLinks(amount, txnRef);
 
     return res.status(201).json({
       success: true,
       data: {
         _id: order._id,
         orderId: order._id,
+        bookingId: generatedBookingId,
         txnRef,
         amount,
         upiId: STORE_UPI_ID,
         merchantName: STORE_UPI_NAME,
-        upiUri,
+        ...links,
         paymentStatus: "pending",
       },
     });
   } catch (error) {
     return res.status(500).json({
       success: false,
-      message: error.message || "Failed to initialize UPI payment session",
+      message: error.message || "Failed to initialize payment session",
     });
   }
 });
@@ -110,27 +120,22 @@ router.get("/session/:orderId", async (req, res) => {
     }
 
     const amount = Number(order.totalAmount || order.totalPrice || 0).toFixed(2);
-    const txnRef = `AH${String(order._id).slice(-10).toUpperCase()}`;
-    const note = `Order ${txnRef}`;
-
-    const upiUri =
-      `upi://pay?pa=${encodeURIComponent(STORE_UPI_ID)}` +
-      `&pn=${encodeURIComponent(STORE_UPI_NAME)}` +
-      `&am=${amount}` +
-      `&cu=INR` +
-      `&tr=${encodeURIComponent(txnRef)}` +
-      `&tn=${encodeURIComponent(note)}`;
+    const txnRef = order.bookingId || `AH${String(order._id).slice(-10).toUpperCase()}`;
+    const links = buildUpiLinks(amount, txnRef);
 
     return res.status(200).json({
       success: true,
       data: {
         orderId: order._id,
+        bookingId: txnRef,
         txnRef,
         amount,
         upiId: STORE_UPI_ID,
         merchantName: STORE_UPI_NAME,
-        upiUri,
+        ...links,
         paymentStatus: order.paymentStatus || "pending",
+        utrNumber: order.utrNumber || "",
+        order,
       },
     });
   } catch (error) {
@@ -170,26 +175,61 @@ router.post("/verify-utr", async (req, res) => {
       utrNumber: cleanUtr,
       paymentMethod: "UPI",
       paymentStatus: nextPaymentStatus,
-      ...(nextPaymentStatus === "paid"
-        ? { paymentVerifiedAt: new Date(), status: "Confirmed" }
-        : {}),
+      status: "Confirmed",
+      ...(nextPaymentStatus === "paid" ? { paymentVerifiedAt: new Date() } : {}),
     };
 
     await Order.updateOne({ _id: orderId }, { $set: updateDoc });
+    const updatedOrder = await Order.findById(orderId).lean();
 
     return res.status(200).json({
       success: true,
       paymentStatus: nextPaymentStatus,
+      order: updatedOrder,
       message:
         nextPaymentStatus === "paid"
           ? "Payment verified automatically! Your order is confirmed."
-          : "UTR submitted! Payment is under instant verification.",
+          : "Payment reference verified! Your order is placed.",
     });
   } catch (error) {
     return res.status(500).json({
       success: false,
       message: error.message || "UTR verification failed",
     });
+  }
+});
+
+// GET /api/payments/upi/orders-list?phone=...&ids=...
+router.get("/orders-list", async (req, res) => {
+  try {
+    const { phone, ids } = req.query;
+    const orFilters = [];
+
+    if (phone && String(phone).trim().length >= 8) {
+      orFilters.push({ "shippingAddress.phone": String(phone).trim() });
+    }
+    if (ids) {
+      const idList = String(ids)
+        .split(",")
+        .map((id) => id.trim())
+        .filter((id) => /^[0-9a-fA-F]{24}$/.test(id));
+      if (idList.length > 0) {
+        orFilters.push({ _id: { $in: idList } });
+      }
+    }
+
+    if (orFilters.length === 0) {
+      return res.status(200).json({ success: true, orders: [] });
+    }
+
+    const orders = await Order.find({ $or: orFilters })
+      .sort({ createdAt: -1 })
+      .limit(50)
+      .lean();
+
+    return res.status(200).json({ success: true, orders });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
   }
 });
 
@@ -251,4 +291,3 @@ router.post("/webhook", async (req, res) => {
 });
 
 export default router;
-

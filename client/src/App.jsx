@@ -1,3 +1,5 @@
+﻿import CheckoutPage from "./pages/customer/CheckoutPage.jsx";
+import OrdersPage from "./pages/customer/OrdersPage.jsx";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { useAuth, AuthProvider } from "./context/AuthContext.jsx";
 import ScrollToTop from "./components/common/ScrollToTop.jsx";

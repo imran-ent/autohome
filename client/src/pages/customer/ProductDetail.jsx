@@ -237,35 +237,9 @@ const ProductDetail = () => {
     }
   };
 
-  const handleBuyNow = async (e) => {
-    e?.preventDefault();
+  const handleBuyNow = () => {
     if (!product?._id) return;
-
-    setBuyingUpi(true);
-    try {
-      const { data } = await api.post("/payments/upi/direct-session", {
-        productId: product._id,
-        quantity: 1,
-        customerName: customerName.trim() || "Customer",
-        customerPhone: customerPhone.trim() || "9999999999",
-        deliveryAddress: deliveryAddress.trim() || "Pernambut Store Pickup / Local Delivery",
-      });
-      const createdId = data?.data?.orderId || data?.data?._id || data?._id;
-      if (createdId) {
-        setShowQuickForm(false);
-        setUpiOrderId(createdId);
-      } else {
-        toast.error(data?.message || "Could not initialize payment session");
-      }
-    } catch (err) {
-      toast.error(
-        err?.response?.data?.message ||
-          err?.message ||
-          "Could not reach payment server. Please try again."
-      );
-    } finally {
-      setBuyingUpi(false);
-    }
+    navigate(`/checkout?productId=${product._id}&qty=1`);
   };
 
   if (loading) {
@@ -795,6 +769,7 @@ const ProductDetail = () => {
 };
 
 export default ProductDetail;
+
 
 
 
