@@ -56,6 +56,8 @@ function App() {
       <BrowserRouter>
         <ScrollToTop />
         <Routes>
+        <Route path="/checkout" element={<CheckoutPage />} />
+        <Route path="/my-orders" element={<OrdersPage />} />
           {/* Customer public & protected routes */}
           <Route path="/" element={<CustomerLayout />}>
             <Route index element={<Home />} />
@@ -98,3 +100,4 @@ function App() {
 }
 
 export default App;
+
