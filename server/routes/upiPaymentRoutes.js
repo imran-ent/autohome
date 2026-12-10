@@ -25,7 +25,6 @@ const buildUpiLinks = (amountStr, txnRef) => {
     paytmUri: `paytmmp://pay?${query}`,
   };
 };
-};
 
 // POST /api/payments/upi/direct-session
 router.post("/direct-session", async (req, res) => {
@@ -291,4 +290,3 @@ router.post("/webhook", async (req, res) => {
 });
 
 export default router;
-
