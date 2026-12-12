@@ -1,4 +1,4 @@
-﻿import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
 import { Flame, Clock, ArrowRight, Sparkles, ShieldCheck, ChevronLeft, ChevronRight } from "lucide-react";
 import api from "../../services/api.js";
@@ -85,7 +85,8 @@ const ExclusiveOffersSection = () => {
   };
 
   return (
-    <section className="max-w-7xl mx-auto px-4 sm:px-6 my-12">
+    <section className="py-12 sm:py-16 bg-white border-b border-gray-100">
+      <div className="container-premium px-3 sm:px-6">
       <div
         style={{ background: "linear-gradient(135deg, #0f172a 0%, #1e293b 55%, #0f172a 100%)" }}
         className="rounded-3xl p-6 sm:p-8 text-white shadow-xl border border-slate-800 relative overflow-hidden"
@@ -223,6 +224,7 @@ const ExclusiveOffersSection = () => {
             100% Genuine Manufacturer Warranty &amp; Free Doorstep Installation Included
           </span>
         </div>
+      </div>
       </div>
     </section>
   );

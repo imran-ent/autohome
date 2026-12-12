@@ -1,4 +1,4 @@
-﻿import ExclusiveOffersSection from "../../components/customer/ExclusiveOffersSection.jsx";
+import ExclusiveOffersSection from "../../components/customer/ExclusiveOffersSection.jsx";
 import { useState, useEffect, useRef, useMemo } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
@@ -51,7 +51,6 @@ const CategoryIllustration = ({ type }) => {
     case "home-inverter":
       return (
         <svg viewBox="0 0 180 110" className="w-full h-full p-2">
-      <ExclusiveOffersSection />
           <rect x="22" y="26" width="136" height="60" rx="8" fill="#1e293b" />
           <rect x="30" y="34" width="120" height="44" rx="4" fill="#0f172a" />
           <rect x="42" y="46" width="44" height="18" rx="3" fill="#2563eb" opacity="0.85" />
@@ -64,7 +63,6 @@ const CategoryIllustration = ({ type }) => {
     case "inverter-batteries":
       return (
         <svg viewBox="0 0 180 110" className="w-full h-full p-2">
-      <ExclusiveOffersSection />
           <rect x="48" y="14" width="16" height="8" rx="2" fill="#dc2626" />
           <rect x="116" y="14" width="16" height="8" rx="2" fill="#1e293b" />
           <rect x="36" y="22" width="108" height="74" rx="8" fill="#f8fafc" stroke="#cbd5e1" strokeWidth="2" />
@@ -76,7 +74,6 @@ const CategoryIllustration = ({ type }) => {
     case "combo":
       return (
         <svg viewBox="0 0 180 110" className="w-full h-full p-2">
-      <ExclusiveOffersSection />
           <rect x="14" y="44" width="76" height="48" rx="6" fill="#1e293b" />
           <rect x="22" y="54" width="28" height="12" rx="2" fill="#3b82f6" />
           <circle cx="62" cy="60" r="3.5" fill="#22c55e" />
@@ -93,7 +90,6 @@ const CategoryIllustration = ({ type }) => {
     case "lithium-batteries":
       return (
         <svg viewBox="0 0 180 110" className="w-full h-full p-2">
-      <ExclusiveOffersSection />
           <rect x="50" y="14" width="14" height="8" rx="2" fill="#ef4444" />
           <rect x="116" y="14" width="14" height="8" rx="2" fill="#0f172a" />
           <rect x="38" y="22" width="104" height="74" rx="10" fill="#0f172a" stroke="#10b981" strokeWidth="2.5" />
@@ -108,7 +104,6 @@ const CategoryIllustration = ({ type }) => {
     case "two-wheeler":
       return (
         <svg viewBox="0 0 180 110" className="w-full h-full p-2">
-      <ExclusiveOffersSection />
           <circle cx="46" cy="78" r="18" fill="none" stroke="#1e293b" strokeWidth="5" />
           <circle cx="46" cy="78" r="6" fill="#64748b" />
           <circle cx="134" cy="78" r="18" fill="none" stroke="#1e293b" strokeWidth="5" />
@@ -128,7 +123,6 @@ const CategoryIllustration = ({ type }) => {
     case "three-wheeler":
       return (
         <svg viewBox="0 0 180 110" className="w-full h-full p-2">
-      <ExclusiveOffersSection />
           <path
             d="M44 24h64c12 0 20 8 22 20l8 28H36V34c0-6 4-10 8-10z"
             fill="#facc15"
@@ -149,7 +143,6 @@ const CategoryIllustration = ({ type }) => {
     default:
       return (
         <svg viewBox="0 0 180 110" className="w-full h-full p-2">
-      <ExclusiveOffersSection />
           <path
             d="M34 56l16-22h64l20 22h14c6 0 10 4 10 10v12H22V66c0-6 5-10 12-10z"
             fill="#2563eb"
@@ -174,7 +167,6 @@ const CategoryCard = ({ item, onClick }) => {
       onClick={onClick}
       className="group cursor-pointer rounded-2xl border border-gray-200/80 bg-white p-3 sm:p-4 shadow-xs hover:shadow-md hover:border-gray-300 transition-all flex flex-col items-center text-center"
     >
-      <ExclusiveOffersSection />
       <div className="w-full h-24 sm:h-28 rounded-xl bg-gray-50 border border-gray-100 overflow-hidden flex items-center justify-center mb-3 group-hover:scale-[1.03] transition-transform">
         {!imgError ? (
           <img
@@ -223,7 +215,6 @@ const FeaturedProductCard = ({ p, navigate }) => {
 
   return (
     <div className="rounded-2xl border border-gray-200 bg-white shadow-xs hover:shadow-md transition-all group flex flex-col justify-between overflow-hidden">
-      <ExclusiveOffersSection />
       <div>
         <div
           onClick={() => navigate(`/products/${p._id}`)}
@@ -485,7 +476,6 @@ const Home = () => {
 
   return (
     <div className="animate-fade-in">
-      <ExclusiveOffersSection />
       {/* Hero Section */}
       <section className="relative bg-navy">
         <div className="absolute inset-0 bg-[url('../src/resource/homepageimg.png')] bg-cover bg-center opacity-100 pointer-events-none" />
@@ -606,18 +596,18 @@ const Home = () => {
                               </div>
                               <div className="min-w-0">
                                 <p className="text-[11px] font-bold text-blue uppercase">
-                                  {item.brand} â€¢ {item.category}
+                                  {item.brand} • {item.category}
                                 </p>
                                 <p className="text-sm font-bold text-charcoal truncate">
                                   {item.name}
                                 </p>
                                 <p className="text-[11px] text-gray-500 truncate">
                                   {item.ahCapacity > 0 ? `${item.ahCapacity} Ah` : ""}
-                                  {item.ahCapacity > 0 && item.warranty ? " â€¢ " : ""}
+                                  {item.ahCapacity > 0 && item.warranty ? " • " : ""}
                                   {item.warranty || ""}
                                   {Array.isArray(item.suitableFor) &&
                                   item.suitableFor.length > 0
-                                    ? ` â€¢ ${item.suitableFor.join(", ")}`
+                                    ? ` • ${item.suitableFor.join(", ")}`
                                     : ""}
                                 </p>
                               </div>
@@ -629,7 +619,7 @@ const Home = () => {
                                   : "Enquire"}
                               </span>
                               <span className="text-[10px] font-semibold text-blue">
-                                View â†’
+                                View →
                               </span>
                             </div>
                           </div>
@@ -657,7 +647,7 @@ const Home = () => {
                         }}
                         className="text-xs font-bold text-blue hover:underline cursor-pointer"
                       >
-                        Browse full battery catalog â†’
+                        Browse full battery catalog →
                       </button>
                     </div>
                   )}
@@ -709,6 +699,8 @@ const Home = () => {
           </div>
         </div>
       </section>
+
+      <ExclusiveOffersSection />
 
       {/* Featured Products */}
       <section className="py-16 sm:py-20 bg-white">
@@ -801,7 +793,6 @@ const Home = () => {
                   key={feat.title}
                   className="p-8 rounded-xl border border-gray-100 bg-white hover:elevated"
                 >
-      <ExclusiveOffersSection />
                   <div className="w-12 h-12 bg-blue-50 rounded-xl flex items-center justify-center text-blue mb-4">
                     <Icon size={24} strokeWidth={2.5} />
                   </div>
