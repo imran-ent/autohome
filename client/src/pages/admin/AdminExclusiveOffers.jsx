@@ -7,8 +7,8 @@ import {
   CheckCircle2,
   Search,
   Check,
-  X,
   Package,
+  Percent,
 } from "lucide-react";
 import api from "../../services/api.js";
 import { formatCurrency } from "../../utils/helpers.js";
@@ -21,8 +21,9 @@ const AdminExclusiveOffers = () => {
   const [productSearch, setProductSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("ALL");
 
-  const [selectedProductId, setSelectedProductId] = useState("");
-  const [offerPrice, setOfferPrice] = useState("");
+  // Map of { [productId]: offerPriceString } for multi-select deals
+  const [selectedDeals, setSelectedDeals] = useState({});
+  const [bulkDiscountPct, setBulkDiscountPct] = useState("10");
   const [offerStartTime, setOfferStartTime] = useState("");
   const [offerEndTime, setOfferEndTime] = useState("");
   const [offerBadgeText, setOfferBadgeText] = useState("Flash Deal");
@@ -33,7 +34,6 @@ const AdminExclusiveOffers = () => {
     if (Array.isArray(payload?.products)) return payload.products;
     if (Array.isArray(payload?.data?.products)) return payload.data.products;
     if (Array.isArray(payload?.data)) return payload.data;
-    if (Array.isArray(payload?.items)) return payload.items;
     return [];
   };
 
@@ -46,8 +46,6 @@ const AdminExclusiveOffers = () => {
       ]);
 
       let list = extractProductArray(allProdRes?.data);
-
-      // Fallback: paginate through /products?page=1,2,3... if backend hasn't restarted yet
       if (list.length === 0) {
         let page = 1;
         let hasMore = true;
@@ -55,9 +53,8 @@ const AdminExclusiveOffers = () => {
         while (hasMore && page <= 10) {
           const res = await api.get(`/products?page=${page}&limit=50`);
           const batch = extractProductArray(res.data);
-          if (batch.length === 0) {
-            hasMore = false;
-          } else {
+          if (batch.length === 0) hasMore = false;
+          else {
             collected.push(...batch);
             if (batch.length < 50) hasMore = false;
             page += 1;
@@ -93,32 +90,70 @@ const AdminExclusiveOffers = () => {
     );
   });
 
-  const selectedProduct = products.find((p) => p._id === selectedProductId) || null;
+  const toggleProductSelection = (product) => {
+    const regPrice = Number(product.sellingPrice || product.price || 0);
+    const pct = Math.min(90, Math.max(0, Number(bulkDiscountPct || 10)));
+    const suggested = Math.max(1, Math.round(regPrice * (1 - pct / 100)));
 
-  const handleCreateOffer = async (e) => {
+    setSelectedDeals((prev) => {
+      const copy = { ...prev };
+      if (copy[product._id] !== undefined) {
+        delete copy[product._id];
+      } else {
+        copy[product._id] = String(suggested);
+      }
+      return copy;
+    });
+  };
+
+  const applyDiscountToAllSelected = () => {
+    const pct = Math.min(90, Math.max(1, Number(bulkDiscountPct || 10)));
+    setSelectedDeals((prev) => {
+      const updated = {};
+      for (const prodId of Object.keys(prev)) {
+        const prod = products.find((p) => p._id === prodId);
+        const regPrice = Number(prod?.sellingPrice || prod?.price || 0);
+        updated[prodId] = String(Math.max(1, Math.round(regPrice * (1 - pct / 100))));
+      }
+      return updated;
+    });
+    toast.success(`Applied ${pct}% discount to all selected products`);
+  };
+
+  const selectedIds = Object.keys(selectedDeals);
+
+  const handlePublishMultipleDeals = async (e) => {
     e.preventDefault();
-    if (!selectedProductId || !offerPrice) {
-      toast.error("Click a product from the list and enter an exclusive offer price.");
+    if (selectedIds.length === 0) {
+      toast.error("Select one or more products from the list first.");
+      return;
+    }
+
+    const items = selectedIds.map((id) => ({
+      productId: id,
+      offerPrice: Number(selectedDeals[id] || 0),
+    }));
+
+    if (items.some((i) => i.offerPrice <= 0)) {
+      toast.error("Every selected product must have a valid offer price greater than ₹0.");
       return;
     }
 
     setSaving(true);
     try {
-      await api.post(`/features/admin/offers/${selectedProductId}`, {
-        isExclusiveOffer: true,
-        offerPrice: Number(offerPrice),
+      const { data } = await api.post("/features/admin/bulk-offers", {
+        items,
         offerStartTime: offerStartTime || null,
         offerEndTime: offerEndTime || null,
         offerBadgeText,
       });
-      toast.success("Exclusive Offer published!");
-      setSelectedProductId("");
-      setOfferPrice("");
+      toast.success(data?.message || `Activated ${items.length} flash deals!`);
+      setSelectedDeals({});
       setOfferStartTime("");
       setOfferEndTime("");
       loadData();
     } catch (err) {
-      toast.error(err?.response?.data?.message || "Could not save offer");
+      toast.error(err?.response?.data?.message || "Could not publish flash deals");
     } finally {
       setSaving(false);
     }
@@ -127,10 +162,10 @@ const AdminExclusiveOffers = () => {
   const handleRemoveOffer = async (productId) => {
     try {
       await api.post(`/features/admin/offers/${productId}`, { isExclusiveOffer: false });
-      toast.success("Offer removed");
+      toast.success("Flash deal removed");
       loadData();
     } catch {
-      toast.error("Failed to remove offer");
+      toast.error("Failed to remove flash deal");
     }
   };
 
@@ -139,24 +174,25 @@ const AdminExclusiveOffers = () => {
       <div>
         <h1 className="text-2xl font-black text-gray-900 flex items-center gap-2">
           <Flame className="text-amber-500" size={24} />
-          <span>Time-Limited Exclusive Offers</span>
+          <span>Multi-Product Flash Deals &amp; Exclusive Offers</span>
         </h1>
         <p className="text-xs text-gray-500 mt-1">
-          Step 1: Click any product below. Step 2: Set the special offer price and time window.
+          Check multiple products below, set individual or bulk discount prices, and publish all flash deals simultaneously.
         </p>
       </div>
 
-      {/* Create / Schedule Exclusive Offer Form */}
       <form
-        onSubmit={handleCreateOffer}
+        onSubmit={handlePublishMultipleDeals}
         className="bg-white rounded-2xl p-5 sm:p-6 border border-gray-200 shadow-2xs space-y-5"
       >
-        {/* STEP 1: READABLE VISUAL PRODUCT PICKER */}
+        {/* STEP 1: MULTI-SELECT PRODUCT PICKER */}
         <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-sm font-extrabold text-gray-900 flex items-center gap-1.5">
               <PlusCircle size={16} className="text-blue-600" />
-              <span>1. Choose a Product ({filteredProducts.length} of {products.length})</span>
+              <span>
+                1. Select Products for Flash Deals ({selectedIds.length} Selected / {products.length} Total)
+              </span>
             </h2>
 
             <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
@@ -185,83 +221,47 @@ const AdminExclusiveOffers = () => {
             </div>
           </div>
 
-          {/* Selected Product Banner */}
-          {selectedProduct && (
-            <div className="p-3.5 rounded-xl bg-blue-50 border border-blue-200 flex items-center justify-between gap-3">
-              <div className="flex items-center gap-3 min-w-0">
-                {(selectedProduct.images?.[0] || selectedProduct.image) ? (
-                  <img
-                    src={selectedProduct.images?.[0] || selectedProduct.image}
-                    alt={selectedProduct.name}
-                    className="w-12 h-12 object-contain rounded-lg bg-white p-1 border border-blue-100 shrink-0"
-                  />
-                ) : (
-                  <div className="w-12 h-12 rounded-lg bg-white flex items-center justify-center text-blue-600 shrink-0">
-                    <Package size={20} />
-                  </div>
-                )}
-                <div className="min-w-0">
-                  <span className="text-[10px] font-black uppercase tracking-wider text-blue-700">
-                    Selected Product • {selectedProduct.brand}
-                  </span>
-                  <p className="text-xs sm:text-sm font-extrabold text-gray-900 leading-snug">
-                    {selectedProduct.name}
-                  </p>
-                  <p className="text-xs font-bold text-gray-600 mt-0.5">
-                    Regular Selling Price:{" "}
-                    <span className="text-gray-900">
-                      {formatCurrency(selectedProduct.sellingPrice || selectedProduct.price)}
-                    </span>
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSelectedProductId("")}
-                className="p-1.5 rounded-lg text-gray-500 hover:bg-blue-100 hover:text-gray-900 cursor-pointer shrink-0"
-                title="Clear selection"
-              >
-                <X size={16} />
-              </button>
-            </div>
-          )}
-
-          {/* Scrollable Readable Product List */}
-          <div className="max-h-72 overflow-y-auto border border-gray-200 rounded-2xl divide-y divide-gray-100 bg-gray-50/40">
+          <div className="max-h-80 overflow-y-auto border border-gray-200 rounded-2xl divide-y divide-gray-100 bg-gray-50/40">
             {loading ? (
               <div className="p-6 text-center text-xs text-gray-400">Loading catalog products...</div>
             ) : filteredProducts.length === 0 ? (
               <div className="p-6 text-center text-xs text-gray-500">
-                No products match "{productSearch}". Try clearing the search filter.
+                No products match "{productSearch}".
               </div>
             ) : (
               filteredProducts.map((p) => {
-                const isSelected = p._id === selectedProductId;
+                const isSelected = selectedDeals[p._id] !== undefined;
                 const img = p.images?.[0] || p.image || "";
                 const regPrice = Number(p.sellingPrice || p.price || 0);
 
                 return (
-                  <button
+                  <div
                     key={p._id}
-                    type="button"
-                    onClick={() => {
-                      setSelectedProductId(p._id);
-                      if (!offerPrice) setOfferPrice(String(Math.max(1, Math.round(regPrice * 0.9))));
-                    }}
-                    className={`w-full text-left p-3.5 flex items-center justify-between gap-3 transition-colors cursor-pointer ${
+                    onClick={() => toggleProductSelection(p)}
+                    className={`p-3.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 transition-colors cursor-pointer ${
                       isSelected ? "bg-blue-50/90" : "bg-white hover:bg-gray-50"
                     }`}
                   >
                     <div className="flex items-center gap-3 min-w-0 flex-1">
+                      <div
+                        className={`w-6 h-6 rounded-lg flex items-center justify-center border shrink-0 ${
+                          isSelected
+                            ? "bg-blue-600 border-blue-600 text-white"
+                            : "border-gray-300 bg-white text-transparent"
+                        }`}
+                      >
+                        <Check size={14} />
+                      </div>
+
                       {img ? (
                         <img
                           src={img}
                           alt={p.name}
-                          className="w-12 h-12 object-contain rounded-lg border border-gray-200 bg-white p-1 shrink-0"
+                          className="w-11 h-11 object-contain rounded-lg border border-gray-200 bg-white p-1 shrink-0"
                         />
                       ) : (
-                        <div className="w-12 h-12 rounded-lg border border-gray-200 bg-gray-50 flex items-center justify-center text-gray-400 shrink-0">
-                          <Package size={18} />
+                        <div className="w-11 h-11 rounded-lg border border-gray-200 bg-gray-50 flex items-center justify-center text-gray-400 shrink-0">
+                          <Package size={16} />
                         </div>
                       )}
 
@@ -275,11 +275,6 @@ const AdminExclusiveOffers = () => {
                               {p.category}
                             </span>
                           )}
-                          {p.capacity && (
-                            <span className="text-[11px] font-semibold text-gray-500">
-                              • {p.capacity}
-                            </span>
-                          )}
                         </div>
                         <p className="text-xs sm:text-sm font-bold text-gray-900 leading-snug whitespace-normal break-words">
                           {p.name}
@@ -287,56 +282,73 @@ const AdminExclusiveOffers = () => {
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-3 shrink-0">
+                    <div
+                      className="flex items-center gap-3 shrink-0 ml-9 sm:ml-0"
+                      onClick={(e) => e.stopPropagation()}
+                    >
                       <div className="text-right">
-                        <p className="text-xs sm:text-sm font-black text-gray-900">
-                          {formatCurrency(regPrice)}
+                        <p className="text-xs font-bold text-gray-500">
+                          Reg: <span className="text-gray-900">{formatCurrency(regPrice)}</span>
                         </p>
-                        <p className="text-[10px] text-gray-400">Regular Price</p>
                       </div>
-                      <div
-                        className={`w-6 h-6 rounded-full flex items-center justify-center border ${
-                          isSelected
-                            ? "bg-blue-600 border-blue-600 text-white"
-                            : "border-gray-300 bg-white text-transparent"
-                        }`}
-                      >
-                        <Check size={13} />
-                      </div>
+
+                      {isSelected && (
+                        <div className="w-32">
+                          <label className="block text-[10px] font-extrabold text-blue-700">
+                            Deal Price (₹)
+                          </label>
+                          <input
+                            type="number"
+                            min="1"
+                            step="0.01"
+                            value={selectedDeals[p._id]}
+                            onChange={(e) =>
+                              setSelectedDeals((prev) => ({ ...prev, [p._id]: e.target.value }))
+                            }
+                            className="w-full px-2.5 py-1.5 text-xs font-black text-emerald-900 bg-white border border-blue-400 rounded-lg"
+                          />
+                        </div>
+                      )}
                     </div>
-                  </button>
+                  </div>
                 );
               })
             )}
           </div>
         </div>
 
-        {/* STEP 2: OFFER PRICE & TIME WINDOW */}
-        <div className="pt-4 border-t border-gray-100 space-y-3">
-          <h3 className="text-sm font-extrabold text-gray-900">
-            2. Set Exclusive Price &amp; Duration
-          </h3>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div>
-              <label className="block text-[11px] font-bold text-gray-600 mb-1">
-                Exclusive Offer Price (₹) *
-              </label>
+        {/* STEP 2: BULK DISCOUNT HELPER & SHARED TIMER */}
+        <div className="pt-4 border-t border-gray-100 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+            <div className="flex items-center gap-2 text-xs font-bold text-slate-800">
+              <Percent size={15} className="text-blue-600" />
+              <span>Quick Bulk Discount on Selected ({selectedIds.length}):</span>
+            </div>
+            <div className="flex items-center gap-2">
               <input
                 type="number"
-                required
                 min="1"
-                step="0.01"
-                value={offerPrice}
-                onChange={(e) => setOfferPrice(e.target.value)}
-                placeholder="e.g. 12999"
-                className="w-full px-3 py-2.5 text-xs font-bold border border-gray-300 rounded-xl"
+                max="90"
+                value={bulkDiscountPct}
+                onChange={(e) => setBulkDiscountPct(e.target.value)}
+                className="w-20 px-2.5 py-1.5 text-xs font-bold border border-gray-300 rounded-lg bg-white"
               />
+              <span className="text-xs font-bold text-gray-600">% OFF</span>
+              <button
+                type="button"
+                disabled={selectedIds.length === 0}
+                onClick={applyDiscountToAllSelected}
+                className="px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-extrabold cursor-pointer disabled:opacity-50"
+              >
+                Apply to All Selected
+              </button>
             </div>
+          </div>
 
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
               <label className="block text-[11px] font-bold text-gray-600 mb-1">
-                Badge Label
+                Flash Deal Badge Label
               </label>
               <input
                 type="text"
@@ -373,32 +385,34 @@ const AdminExclusiveOffers = () => {
             </div>
           </div>
 
-          <div className="pt-2 flex justify-end">
+          <div className="pt-1 flex justify-end">
             <button
               type="submit"
-              disabled={saving || !selectedProductId}
+              disabled={saving || selectedIds.length === 0}
               style={{ backgroundColor: "#0f172a", color: "#ffffff" }}
               className="w-full sm:w-auto py-3 px-6 rounded-xl text-xs font-extrabold cursor-pointer hover:opacity-95 disabled:opacity-50"
             >
-              {saving ? "Publishing..." : "Activate Exclusive Offer →"}
+              {saving
+                ? "Publishing Flash Deals..."
+                : `Publish ${selectedIds.length} Flash Deal${selectedIds.length === 1 ? "" : "s"} →`}
             </button>
           </div>
         </div>
       </form>
 
-      {/* Active & Scheduled Offers List */}
+      {/* Active & Scheduled Flash Deals Table */}
       <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden">
         <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between">
           <h3 className="text-sm font-extrabold text-gray-900">
-            Configured Exclusive Offers ({offers.length})
+            Active &amp; Scheduled Flash Deals ({offers.length})
           </h3>
         </div>
 
         {loading ? (
-          <div className="p-6 text-xs text-gray-400">Loading offers...</div>
+          <div className="p-6 text-xs text-gray-400">Loading deals...</div>
         ) : offers.length === 0 ? (
           <div className="p-8 text-center text-xs text-gray-500">
-            No exclusive offers configured yet. Click any product above to feature a timed deal on your Home page.
+            No flash deals active yet. Select multiple products above to launch your flash deals section.
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -407,7 +421,7 @@ const AdminExclusiveOffers = () => {
                 <tr>
                   <th className="py-3 px-4">Product</th>
                   <th className="py-3 px-4">Regular Price</th>
-                  <th className="py-3 px-4">Offer Price</th>
+                  <th className="py-3 px-4">Flash Deal Price</th>
                   <th className="py-3 px-4">Time Window</th>
                   <th className="py-3 px-4">Status</th>
                   <th className="py-3 px-4 text-right">Action</th>
@@ -469,5 +483,3 @@ const AdminExclusiveOffers = () => {
 };
 
 export default AdminExclusiveOffers;
-
-

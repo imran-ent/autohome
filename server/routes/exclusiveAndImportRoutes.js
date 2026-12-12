@@ -60,7 +60,48 @@ router.get("/admin/offers", async (req, res) => {
   }
 });
 
-// POST /api/features/admin/offers/:productId (Set or remove an Exclusive Offer)
+// POST /api/features/admin/bulk-offers (Activate multiple flash deals in one click)
+router.post("/admin/bulk-offers", async (req, res) => {
+  try {
+    const { items = [], offerStartTime, offerEndTime, offerBadgeText = "Flash Deal" } = req.body;
+    if (!Array.isArray(items) || items.length === 0) {
+      return res.status(400).json({ success: false, message: "Select at least one product." });
+    }
+
+    let updatedCount = 0;
+    for (const entry of items) {
+      const rawId = entry.productId;
+      const price = Number(entry.offerPrice || 0);
+      if (!rawId || price <= 0) continue;
+
+      const filter = mongoose.Types.ObjectId.isValid(rawId)
+        ? { _id: new mongoose.Types.ObjectId(rawId) }
+        : { _id: rawId };
+
+      const result = await Product.collection.updateOne(filter, {
+        $set: {
+          isExclusiveOffer: true,
+          offerPrice: price,
+          offerStartTime: offerStartTime ? new Date(offerStartTime) : null,
+          offerEndTime: offerEndTime ? new Date(offerEndTime) : null,
+          offerBadgeText: String(offerBadgeText || "Flash Deal").trim(),
+          updatedAt: new Date(),
+        },
+      });
+      if (result.matchedCount > 0) updatedCount += 1;
+    }
+
+    return res.status(200).json({
+      success: true,
+      updatedCount,
+      message: `Activated ${updatedCount} flash deals!`,
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// POST /api/features/admin/offers/:productId
 router.post("/admin/offers/:productId", async (req, res) => {
   try {
     const { isExclusiveOffer = true, offerPrice, offerStartTime, offerEndTime, offerBadgeText } = req.body;
@@ -342,3 +383,4 @@ router.post("/admin/ai-approve-publish", async (req, res) => {
 });
 
 export default router;
+

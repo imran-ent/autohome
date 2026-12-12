@@ -1,6 +1,6 @@
-﻿import { useState, useEffect } from "react";
+﻿import { useState, useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
-import { Flame, Clock, ArrowRight, Sparkles, ShieldCheck } from "lucide-react";
+import { Flame, Clock, ArrowRight, Sparkles, ShieldCheck, ChevronLeft, ChevronRight } from "lucide-react";
 import api from "../../services/api.js";
 import { formatCurrency } from "../../utils/helpers.js";
 
@@ -41,6 +41,7 @@ const CountdownBadge = ({ endTime }) => {
 const ExclusiveOffersSection = () => {
   const [offers, setOffers] = useState([]);
   const [loading, setLoading] = useState(true);
+  const scrollRef = useRef(null);
 
   useEffect(() => {
     const fetchOffers = async () => {
@@ -58,17 +59,27 @@ const ExclusiveOffersSection = () => {
 
   if (loading || offers.length === 0) return null;
 
+  const scrollByAmount = (dir) => {
+    if (!scrollRef.current) return;
+    scrollRef.current.scrollBy({ left: dir * 360, behavior: "smooth" });
+  };
+
   return (
     <section className="max-w-7xl mx-auto px-4 sm:px-6 my-12">
       <div
         style={{ background: "linear-gradient(135deg, #0f172a 0%, #1e293b 55%, #0f172a 100%)" }}
         className="rounded-3xl p-6 sm:p-8 text-white shadow-xl border border-slate-800 relative overflow-hidden"
       >
-        <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
+        <div className="flex flex-wrap items-end justify-between gap-4 mb-6">
           <div>
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400 text-slate-950 text-[11px] font-black uppercase tracking-wider mb-2">
-              <Flame size={13} /> Limited-Time Exclusive Offers
-            </span>
+            <div className="flex flex-wrap items-center gap-2 mb-2">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400 text-slate-950 text-[11px] font-black uppercase tracking-wider">
+                <Flame size={13} /> Limited-Time Exclusive Offers
+              </span>
+              <span className="px-2.5 py-1 rounded-full bg-white/10 text-amber-300 text-[11px] font-extrabold">
+                {offers.length} Active Deal{offers.length === 1 ? "" : "s"}
+              </span>
+            </div>
             <h2 className="text-2xl sm:text-3xl font-black tracking-tight text-white">
               Flash Deals &amp; Special Timed Pricing
             </h2>
@@ -76,9 +87,38 @@ const ExclusiveOffersSection = () => {
               Grab genuine batteries &amp; inverters at special dealer-direct prices before the timer runs out.
             </p>
           </div>
+
+          {offers.length > 3 && (
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => scrollByAmount(-1)}
+                className="w-9 h-9 rounded-full bg-slate-800 hover:bg-slate-700 border border-slate-700 flex items-center justify-center text-white cursor-pointer"
+                aria-label="Previous deals"
+              >
+                <ChevronLeft size={18} />
+              </button>
+              <button
+                type="button"
+                onClick={() => scrollByAmount(1)}
+                className="w-9 h-9 rounded-full bg-slate-800 hover:bg-slate-700 border border-slate-700 flex items-center justify-center text-white cursor-pointer"
+                aria-label="Next deals"
+              >
+                <ChevronRight size={18} />
+              </button>
+            </div>
+          )}
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+        {/* Responsive Grid for <=3 deals, smooth horizontal carousel for 4+ deals */}
+        <div
+          ref={scrollRef}
+          className={
+            offers.length > 3
+              ? "flex gap-5 overflow-x-auto pb-2 snap-x snap-mandatory scroll-smooth"
+              : "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5"
+          }
+        >
           {offers.map((item) => {
             const regularPrice = Number(item.sellingPrice || item.mrp || 0);
             const offerPrice = Number(item.offerPrice || regularPrice);
@@ -89,12 +129,14 @@ const ExclusiveOffersSection = () => {
             return (
               <div
                 key={item._id}
-                className="bg-slate-900/90 border border-slate-700/80 rounded-2xl p-5 flex flex-col justify-between hover:border-amber-400/60 transition-all"
+                className={`bg-slate-900/90 border border-slate-700/80 rounded-2xl p-5 flex flex-col justify-between hover:border-amber-400/60 transition-all ${
+                  offers.length > 3 ? "min-w-[290px] sm:min-w-[340px] max-w-[360px] snap-start shrink-0" : ""
+                }`}
               >
                 <div>
                   <div className="flex items-center justify-between gap-2 mb-3">
                     <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[11px] font-extrabold">
-                      <Sparkles size={11} /> {item.offerBadgeText || "Exclusive Deal"}
+                      <Sparkles size={11} /> {item.offerBadgeText || "Flash Deal"}
                     </span>
                     <CountdownBadge endTime={item.offerEndTime} />
                   </div>
