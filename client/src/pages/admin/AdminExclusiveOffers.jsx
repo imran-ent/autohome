@@ -338,7 +338,7 @@ const AdminExclusiveOffers = () => {
                 type="button"
                 disabled={selectedIds.length === 0}
                 onClick={applyDiscountToAllSelected}
-                className="px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-extrabold cursor-pointer disabled:opacity-50"
+                style={{ backgroundColor: "#2563eb", color: "#ffffff" }} className="px-3 py-1.5 rounded-lg text-xs font-extrabold cursor-pointer disabled:opacity-50"
               >
                 Apply to All Selected
               </button>
@@ -483,3 +483,4 @@ const AdminExclusiveOffers = () => {
 };
 
 export default AdminExclusiveOffers;
+

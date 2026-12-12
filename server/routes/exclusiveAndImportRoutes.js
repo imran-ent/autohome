@@ -7,6 +7,13 @@ import Product from "../models/Product.js";
 const router = Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
 
+const getProductsCollection = () => {
+  if (mongoose.connection?.db) {
+    return mongoose.connection.db.collection("products");
+  }
+  return Product.collection;
+};
+
 export const isOfferActiveNow = (product) => {
   if (!product?.isExclusiveOffer || !product?.offerPrice) return false;
   const now = Date.now();
@@ -15,11 +22,12 @@ export const isOfferActiveNow = (product) => {
   return now >= start && now <= end;
 };
 
-// GET /api/features/exclusive-offers (Public — currently active deals)
+// GET /api/features/exclusive-offers
 router.get("/exclusive-offers", async (req, res) => {
   try {
+    const col = getProductsCollection();
     const now = new Date();
-    const offers = await Product.collection
+    const offers = await col
       .find({
         isExclusiveOffer: true,
         offerPrice: { $gt: 0 },
@@ -33,36 +41,39 @@ router.get("/exclusive-offers", async (req, res) => {
 
     return res.status(200).json({ success: true, offers });
   } catch (error) {
+    console.error("exclusive-offers error:", error);
     return res.status(500).json({ success: false, message: error.message });
   }
 });
 
-// GET /api/features/admin/all-products (Returns ALL 110+ products without 50-item pagination limit)
+// GET /api/features/admin/all-products
 router.get("/admin/all-products", async (req, res) => {
   try {
-    const products = await Product.collection.find({}).sort({ createdAt: -1 }).toArray();
+    const col = getProductsCollection();
+    const products = await col.find({}).sort({ createdAt: -1 }).toArray();
     return res.status(200).json({ success: true, total: products.length, products });
   } catch (error) {
+    console.error("admin/all-products error:", error);
     return res.status(500).json({ success: false, message: error.message });
   }
 });
 
-// GET /api/features/admin/offers (Admin — lists all configured offers)
+// GET /api/features/admin/offers
 router.get("/admin/offers", async (req, res) => {
   try {
-    const offers = await Product.collection
-      .find({ isExclusiveOffer: true })
-      .sort({ updatedAt: -1 })
-      .toArray();
+    const col = getProductsCollection();
+    const offers = await col.find({ isExclusiveOffer: true }).sort({ updatedAt: -1 }).toArray();
     return res.status(200).json({ success: true, offers });
   } catch (error) {
+    console.error("admin/offers error:", error);
     return res.status(500).json({ success: false, message: error.message });
   }
 });
 
-// POST /api/features/admin/bulk-offers (Activate multiple flash deals in one click)
+// POST /api/features/admin/bulk-offers
 router.post("/admin/bulk-offers", async (req, res) => {
   try {
+    const col = getProductsCollection();
     const { items = [], offerStartTime, offerEndTime, offerBadgeText = "Flash Deal" } = req.body;
     if (!Array.isArray(items) || items.length === 0) {
       return res.status(400).json({ success: false, message: "Select at least one product." });
@@ -78,7 +89,7 @@ router.post("/admin/bulk-offers", async (req, res) => {
         ? { _id: new mongoose.Types.ObjectId(rawId) }
         : { _id: rawId };
 
-      const result = await Product.collection.updateOne(filter, {
+      const result = await col.updateOne(filter, {
         $set: {
           isExclusiveOffer: true,
           offerPrice: price,
@@ -97,6 +108,7 @@ router.post("/admin/bulk-offers", async (req, res) => {
       message: `Activated ${updatedCount} flash deals!`,
     });
   } catch (error) {
+    console.error("admin/bulk-offers error:", error);
     return res.status(500).json({ success: false, message: error.message });
   }
 });
@@ -104,6 +116,7 @@ router.post("/admin/bulk-offers", async (req, res) => {
 // POST /api/features/admin/offers/:productId
 router.post("/admin/offers/:productId", async (req, res) => {
   try {
+    const col = getProductsCollection();
     const { isExclusiveOffer = true, offerPrice, offerStartTime, offerEndTime, offerBadgeText } = req.body;
     const rawId = req.params.productId;
     const filter = mongoose.Types.ObjectId.isValid(rawId)
@@ -131,14 +144,15 @@ router.post("/admin/offers/:productId", async (req, res) => {
           },
         };
 
-    const result = await Product.collection.updateOne(filter, updateDoc);
+    const result = await col.updateOne(filter, updateDoc);
     if (result.matchedCount === 0) {
       return res.status(404).json({ success: false, message: "Product not found" });
     }
 
-    const updated = await Product.collection.findOne(filter);
+    const updated = await col.findOne(filter);
     return res.status(200).json({ success: true, product: updated });
   } catch (error) {
+    console.error("admin/offers/:productId error:", error);
     return res.status(500).json({ success: false, message: error.message });
   }
 });
@@ -324,6 +338,7 @@ ${JSON.stringify(limitedRows)}`;
 
 router.post("/admin/ai-approve-publish", async (req, res) => {
   try {
+    const col = getProductsCollection();
     const { items } = req.body;
     if (!Array.isArray(items) || items.length === 0) {
       return res.status(400).json({ success: false, message: "No approved items provided." });
@@ -355,15 +370,15 @@ router.post("/admin/ai-approve-publish", async (req, res) => {
         updatedAt: new Date(),
       };
 
-      const existing = await Product.collection.findOne({
+      const existing = await col.findOne({
         name: { $regex: new RegExp(`^${cleanName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i") },
       });
 
       if (existing) {
-        await Product.collection.updateOne({ _id: existing._id }, { $set: docFields });
+        await col.updateOne({ _id: existing._id }, { $set: docFields });
         updatedCount += 1;
       } else {
-        await Product.collection.insertOne({
+        await col.insertOne({
           ...docFields,
           createdAt: new Date(),
         });
@@ -383,4 +398,3 @@ router.post("/admin/ai-approve-publish", async (req, res) => {
 });
 
 export default router;
-
