@@ -46,8 +46,28 @@ const ExclusiveOffersSection = () => {
   useEffect(() => {
     const fetchOffers = async () => {
       try {
-        const { data } = await api.get("/features/exclusive-offers");
-        setOffers(data?.offers || []);
+        let activeList = [];
+        try {
+          const { data } = await api.get("/features/exclusive-offers");
+          activeList = data?.offers || [];
+        } catch {
+          const [p1, p2, p3] = await Promise.all([
+            api.get("/products?page=1&limit=50").catch(() => null),
+            api.get("/products?page=2&limit=50").catch(() => null),
+            api.get("/products?page=3&limit=50").catch(() => null),
+          ]);
+          const all = [p1, p2, p3]
+            .flatMap((r) => r?.data?.data?.products || r?.data?.products || [])
+            .filter(Boolean);
+          const now = Date.now();
+          activeList = all.filter((p) => {
+            if (!p.isExclusiveOffer || Number(p.offerPrice) <= 0) return false;
+            const s = p.offerStartTime ? new Date(p.offerStartTime).getTime() : 0;
+            const e = p.offerEndTime ? new Date(p.offerEndTime).getTime() : Infinity;
+            return now >= s && now <= e;
+          });
+        }
+        setOffers(activeList);
       } catch {
         setOffers([]);
       } finally {
@@ -209,3 +229,4 @@ const ExclusiveOffersSection = () => {
 };
 
 export default ExclusiveOffersSection;
+

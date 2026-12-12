@@ -64,7 +64,8 @@ const AdminExclusiveOffers = () => {
       }
 
       setProducts(list);
-      setOffers(offRes.data?.offers || []);
+      const apiOffers = offRes.data?.offers || [];
+      setOffers(apiOffers.length > 0 ? apiOffers : list.filter((p) => p.isExclusiveOffer && Number(p.offerPrice) > 0));
     } catch {
       toast.error("Failed to load listed products");
     } finally {
@@ -141,12 +142,33 @@ const AdminExclusiveOffers = () => {
 
     setSaving(true);
     try {
-      const { data } = await api.post("/features/admin/bulk-offers", {
-        items,
-        offerStartTime: offerStartTime || null,
-        offerEndTime: offerEndTime || null,
-        offerBadgeText,
-      });
+      let publishedMsg = "";
+      try {
+        const { data } = await api.post("/features/admin/bulk-offers", {
+          items,
+          offerStartTime: offerStartTime || null,
+          offerEndTime: offerEndTime || null,
+          offerBadgeText,
+        });
+        publishedMsg = data?.message || `Activated ${items.length} flash deals!`;
+      } catch {
+        // Fallback: update each product directly via existing /api/products/:id endpoint
+        for (const entry of items) {
+          await api.put(`/products/${entry.productId}`, {
+            isExclusiveOffer: true,
+            offerPrice: entry.offerPrice,
+            offerStartTime: offerStartTime ? new Date(offerStartTime).toISOString() : null,
+            offerEndTime: offerEndTime ? new Date(offerEndTime).toISOString() : null,
+            offerBadgeText,
+          });
+        }
+        publishedMsg = `Activated ${items.length} flash deals!`;
+      }
+      toast.success(publishedMsg);
+      setSelectedDeals({});
+      setOfferStartTime("");
+      setOfferEndTime("");
+      loadData();
       toast.success(data?.message || `Activated ${items.length} flash deals!`);
       setSelectedDeals({});
       setOfferStartTime("");
@@ -161,7 +183,11 @@ const AdminExclusiveOffers = () => {
 
   const handleRemoveOffer = async (productId) => {
     try {
-      await api.post(`/features/admin/offers/${productId}`, { isExclusiveOffer: false });
+      try {
+        await api.post(`/features/admin/offers/${productId}`, { isExclusiveOffer: false });
+      } catch {
+        await api.put(`/products/${productId}`, { isExclusiveOffer: false, offerPrice: null, offerStartTime: null, offerEndTime: null });
+      }
       toast.success("Flash deal removed");
       loadData();
     } catch {
@@ -483,4 +509,5 @@ const AdminExclusiveOffers = () => {
 };
 
 export default AdminExclusiveOffers;
+
 

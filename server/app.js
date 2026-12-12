@@ -1,4 +1,5 @@
-﻿import upiPaymentRoutes from "./routes/upiPaymentRoutes.js";
+﻿import exclusiveAndImportRoutes from "./routes/exclusiveAndImportRoutes.js";
+import upiPaymentRoutes from "./routes/upiPaymentRoutes.js";
 import aiProductCommandRoutes from "./routes/aiProductCommandRoutes.js";
 import comboRoutes from "./routes/comboRoutes.js";
 import "dotenv/config";
@@ -80,22 +81,39 @@ const aiLimiter = rateLimit({
 
 // Routes
 app.use("/api/auth", authLimiter, authRoutes);
+app.use("/api/features", exclusiveAndImportRoutes);
 app.use("/api/products", productRoutes);
+app.use("/api/features", exclusiveAndImportRoutes);
 app.use("/api/payments/upi", upiPaymentRoutes);
+app.use("/api/features", exclusiveAndImportRoutes);
 app.use("/api/admin/products/ai-instruction", aiProductCommandRoutes);
+app.use("/api/features", exclusiveAndImportRoutes);
 app.use("/api/admin/combos", comboRoutes);
+app.use("/api/features", exclusiveAndImportRoutes);
 app.use("/api/orders", orderRoutes);
+app.use("/api/features", exclusiveAndImportRoutes);
 app.use("/api/admin/orders", orderRoutes);
+app.use("/api/features", exclusiveAndImportRoutes);
 app.use("/api/ai", aiLimiter, aiRoutes);
+app.use("/api/features", exclusiveAndImportRoutes);
 app.use("/api/admin/inventory", inventoryRoutes);
+app.use("/api/features", exclusiveAndImportRoutes);
 app.use("/api/admin/stock-transactions", inventoryRoutes);
+app.use("/api/features", exclusiveAndImportRoutes);
 app.use("/api/maintenance", maintenanceRoutes);
+app.use("/api/features", exclusiveAndImportRoutes);
 app.use("/api/admin/maintenance", maintenanceRoutes);
+app.use("/api/features", exclusiveAndImportRoutes);
 app.use("/api/admin/dashboard", dashboardRoutes);
+app.use("/api/features", exclusiveAndImportRoutes);
 app.use("/api/admin/suppliers", supplierRoutes);
+app.use("/api/features", exclusiveAndImportRoutes);
 app.use("/api/technicians", technicianRoutes);
+app.use("/api/features", exclusiveAndImportRoutes);
 app.use("/api/admin/technicians", technicianRoutes);
+app.use("/api/features", exclusiveAndImportRoutes);
 app.use("/api/seo", seoRoutes);
+app.use("/api/features", exclusiveAndImportRoutes);
 
 // Error handling
 app.use(notFound);
@@ -123,6 +141,7 @@ if (process.env.NODE_ENV === "production" && externalUrl) {
 }
 
 export default app;
+
 
 
 
