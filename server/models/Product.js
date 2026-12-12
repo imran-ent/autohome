@@ -126,6 +126,11 @@ const productSchema = new mongoose.Schema(
       type: Boolean,
       default: true,
     },
+  isExclusiveOffer: { type: Boolean, default: false },
+  offerPrice: { type: Number, default: null },
+  offerStartTime: { type: Date, default: null },
+  offerEndTime: { type: Date, default: null },
+  offerBadgeText: { type: String, default: "Flash Deal" },
     compatibleVehicles: [
       {
         make: String,
@@ -161,4 +166,5 @@ productSchema.index({ brand: 1 });
 const Product = mongoose.model("Product", productSchema);
 
 export default Product;
+
 
