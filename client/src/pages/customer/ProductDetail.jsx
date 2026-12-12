@@ -1,4 +1,4 @@
-﻿import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import {
   Battery,
@@ -163,7 +163,7 @@ const ProductDetail = () => {
         : product.image
         ? [product.image]
         : [];
-    const priceVal = Number(product.sellingPrice || product.price || 0);
+    const priceVal = Number(((product.isExclusiveOffer && Number(product.offerPrice) > 0 && (!product.offerStartTime || new Date(product.offerStartTime).getTime() <= Date.now()) && (!product.offerEndTime || new Date(product.offerEndTime).getTime() >= Date.now())) ? product.offerPrice : product.sellingPrice) || product.price || 0);
     const stockVal = product.availableStock ?? product.currentStock ?? 0;
     const seoDesc =
       product.description ||
@@ -299,7 +299,7 @@ const ProductDetail = () => {
       : 1;
   const isOutOfStock = availableStock <= 0;
 
-  const actualPrice = Number(product.sellingPrice || product.price || 0);
+  const actualPrice = Number(((product.isExclusiveOffer && Number(product.offerPrice) > 0 && (!product.offerStartTime || new Date(product.offerStartTime).getTime() <= Date.now()) && (!product.offerEndTime || new Date(product.offerEndTime).getTime() >= Date.now())) ? product.offerPrice : product.sellingPrice) || product.price || 0);
   const mrpPrice = Number(product.mrp || 0);
   const hasDiscount = mrpPrice > actualPrice && actualPrice > 0;
   const discountPercent = hasDiscount

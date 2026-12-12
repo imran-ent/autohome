@@ -1,4 +1,4 @@
-﻿import { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import { useSearchParams, useNavigate, Link } from "react-router-dom";
 import QRCode from "qrcode";
 import {
@@ -283,7 +283,15 @@ const CheckoutPage = () => {
     );
   }
 
-  const unitPrice = Number(product.sellingPrice || product.price || 0);
+  const isOfferActive = (() => {
+    if (!product?.isExclusiveOffer || Number(product?.offerPrice) <= 0) return false;
+    const now = Date.now();
+    const start = product.offerStartTime ? new Date(product.offerStartTime).getTime() : 0;
+    const end = product.offerEndTime ? new Date(product.offerEndTime).getTime() : Infinity;
+    return now >= start && now <= end;
+  })();
+  const regularUnitPrice = Number(product.sellingPrice || product.price || 0);
+  const unitPrice = isOfferActive ? Number(product.offerPrice) : regularUnitPrice;
   const totalAmount = unitPrice * quantity;
   const productImg = product.images?.[0] || product.image || "";
   const isVerifiedPaid = confirmedOrder?.paymentStatus === "paid";
@@ -459,6 +467,12 @@ const CheckoutPage = () => {
                     <span>Item Total</span>
                     <span>{formatCurrency(totalAmount)}</span>
                   </div>
+                  {isOfferActive && regularUnitPrice > unitPrice && (
+                    <div className="flex justify-between text-amber-700 font-bold bg-amber-50 px-2.5 py-1.5 rounded-lg">
+                      <span>{product.offerBadgeText || "Flash Deal"} Discount</span>
+                      <span>-{formatCurrency((regularUnitPrice - unitPrice) * quantity)}</span>
+                    </div>
+                  )}
                   <div className="flex justify-between text-emerald-700 font-semibold">
                     <span>Installation &amp; Delivery</span>
                     <span>FREE</span>
