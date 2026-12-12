@@ -24,6 +24,8 @@ const AdminLayout = () => {
   const adminLinks = [
     { name: "Dashboard", path: "/admin/dashboard", icon: "layout" },
     { name: "Products", path: "/admin/products", icon: "battery" },
+    { name: "Exclusive Offers", path: "/admin/offers" },
+    { name: "AI Excel Import", path: "/admin/ai-import" },
     { name: "Orders", path: "/admin/orders", icon: "shopping-cart" },
     { name: "Customers", path: "/admin/customers", icon: "users" },
     { name: "Maintenance", path: "/admin/maintenance", icon: "headset" },

@@ -1,3 +1,4 @@
+﻿import ExclusiveOffersSection from "../../components/customer/ExclusiveOffersSection.jsx";
 import { useState, useEffect, useRef, useMemo } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
@@ -270,12 +271,12 @@ const FeaturedProductCard = ({ p, navigate }) => {
           <div className="flex flex-wrap items-baseline gap-2">
             <span className="text-base sm:text-xl font-extrabold text-charcoal">
               {p.sellingPrice
-                ? `₹${new Intl.NumberFormat("en-IN").format(p.sellingPrice)}`
-                : "₹--"}
+                ? `â‚¹${new Intl.NumberFormat("en-IN").format(p.sellingPrice)}`
+                : "â‚¹--"}
             </span>
             {hasDiscount && (
               <span className="text-xs sm:text-sm text-gray-400 line-through">
-                ₹{new Intl.NumberFormat("en-IN").format(p.mrp)}
+                â‚¹{new Intl.NumberFormat("en-IN").format(p.mrp)}
               </span>
             )}
           </div>
@@ -595,18 +596,18 @@ const Home = () => {
                               </div>
                               <div className="min-w-0">
                                 <p className="text-[11px] font-bold text-blue uppercase">
-                                  {item.brand} • {item.category}
+                                  {item.brand} â€¢ {item.category}
                                 </p>
                                 <p className="text-sm font-bold text-charcoal truncate">
                                   {item.name}
                                 </p>
                                 <p className="text-[11px] text-gray-500 truncate">
                                   {item.ahCapacity > 0 ? `${item.ahCapacity} Ah` : ""}
-                                  {item.ahCapacity > 0 && item.warranty ? " • " : ""}
+                                  {item.ahCapacity > 0 && item.warranty ? " â€¢ " : ""}
                                   {item.warranty || ""}
                                   {Array.isArray(item.suitableFor) &&
                                   item.suitableFor.length > 0
-                                    ? ` • ${item.suitableFor.join(", ")}`
+                                    ? ` â€¢ ${item.suitableFor.join(", ")}`
                                     : ""}
                                 </p>
                               </div>
@@ -614,11 +615,11 @@ const Home = () => {
                             <div className="text-right shrink-0">
                               <span className="text-sm font-extrabold text-charcoal block">
                                 {item.sellingPrice
-                                  ? `₹${new Intl.NumberFormat("en-IN").format(item.sellingPrice)}`
+                                  ? `â‚¹${new Intl.NumberFormat("en-IN").format(item.sellingPrice)}`
                                   : "Enquire"}
                               </span>
                               <span className="text-[10px] font-semibold text-blue">
-                                View →
+                                View â†’
                               </span>
                             </div>
                           </div>
@@ -646,7 +647,7 @@ const Home = () => {
                         }}
                         className="text-xs font-bold text-blue hover:underline cursor-pointer"
                       >
-                        Browse full battery catalog →
+                        Browse full battery catalog â†’
                       </button>
                     </div>
                   )}

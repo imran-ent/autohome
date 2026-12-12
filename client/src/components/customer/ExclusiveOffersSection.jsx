@@ -1,0 +1,169 @@
+﻿import { useState, useEffect } from "react";
+import { Link } from "react-router-dom";
+import { Flame, Clock, ArrowRight, Sparkles, ShieldCheck } from "lucide-react";
+import api from "../../services/api.js";
+import { formatCurrency } from "../../utils/helpers.js";
+
+const CountdownBadge = ({ endTime }) => {
+  const [timeLeft, setTimeLeft] = useState("");
+
+  useEffect(() => {
+    if (!endTime) {
+      setTimeLeft("Limited Time");
+      return;
+    }
+    const update = () => {
+      const diff = new Date(endTime).getTime() - Date.now();
+      if (diff <= 0) {
+        setTimeLeft("Ending Soon");
+        return;
+      }
+      const hrs = Math.floor(diff / (1000 * 60 * 60));
+      const mins = Math.floor((diff / (1000 * 60)) % 60);
+      const secs = Math.floor((diff / 1000) % 60);
+      setTimeLeft(
+        `${String(hrs).padStart(2, "0")}h : ${String(mins).padStart(2, "0")}m : ${String(secs).padStart(2, "0")}s`
+      );
+    };
+    update();
+    const timer = setInterval(update, 1000);
+    return () => clearInterval(timer);
+  }, [endTime]);
+
+  return (
+    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-200 text-[11px] font-mono font-extrabold">
+      <Clock size={12} />
+      <span>{timeLeft}</span>
+    </span>
+  );
+};
+
+const ExclusiveOffersSection = () => {
+  const [offers, setOffers] = useState([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const fetchOffers = async () => {
+      try {
+        const { data } = await api.get("/features/exclusive-offers");
+        setOffers(data?.offers || []);
+      } catch {
+        setOffers([]);
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchOffers();
+  }, []);
+
+  if (loading || offers.length === 0) return null;
+
+  return (
+    <section className="max-w-7xl mx-auto px-4 sm:px-6 my-12">
+      <div
+        style={{ background: "linear-gradient(135deg, #0f172a 0%, #1e293b 55%, #0f172a 100%)" }}
+        className="rounded-3xl p-6 sm:p-8 text-white shadow-xl border border-slate-800 relative overflow-hidden"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
+          <div>
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400 text-slate-950 text-[11px] font-black uppercase tracking-wider mb-2">
+              <Flame size={13} /> Limited-Time Exclusive Offers
+            </span>
+            <h2 className="text-2xl sm:text-3xl font-black tracking-tight text-white">
+              Flash Deals &amp; Special Timed Pricing
+            </h2>
+            <p className="text-xs sm:text-sm text-slate-300 mt-1">
+              Grab genuine batteries &amp; inverters at special dealer-direct prices before the timer runs out.
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          {offers.map((item) => {
+            const regularPrice = Number(item.sellingPrice || item.mrp || 0);
+            const offerPrice = Number(item.offerPrice || regularPrice);
+            const discountPct =
+              regularPrice > offerPrice ? Math.round(((regularPrice - offerPrice) / regularPrice) * 100) : 0;
+            const img = item.images?.[0] || item.image || "";
+
+            return (
+              <div
+                key={item._id}
+                className="bg-slate-900/90 border border-slate-700/80 rounded-2xl p-5 flex flex-col justify-between hover:border-amber-400/60 transition-all"
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-3">
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[11px] font-extrabold">
+                      <Sparkles size={11} /> {item.offerBadgeText || "Exclusive Deal"}
+                    </span>
+                    <CountdownBadge endTime={item.offerEndTime} />
+                  </div>
+
+                  <div className="flex items-center gap-3.5 mb-4">
+                    {img && (
+                      <img
+                        src={img}
+                        alt={item.name}
+                        className="w-20 h-20 object-contain rounded-xl bg-white p-2 shrink-0"
+                      />
+                    )}
+                    <div className="min-w-0">
+                      <p className="text-[11px] font-bold text-amber-400 uppercase">{item.brand}</p>
+                      <Link
+                        to={`/products/${item._id}`}
+                        className="text-sm font-extrabold text-white hover:text-amber-300 line-clamp-2"
+                      >
+                        {item.name}
+                      </Link>
+                      <p className="text-[11px] text-slate-400 mt-1">
+                        {[item.capacity, item.voltage, item.warranty].filter(Boolean).join(" • ")}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="pt-3 border-t border-slate-800 space-y-3">
+                  <div className="flex items-baseline justify-between">
+                    <div>
+                      <span className="text-2xl font-black text-amber-400">
+                        {formatCurrency(offerPrice)}
+                      </span>
+                      {regularPrice > offerPrice && (
+                        <span className="ml-2 text-xs text-slate-400 line-through">
+                          {formatCurrency(regularPrice)}
+                        </span>
+                      )}
+                    </div>
+                    {discountPct > 0 && (
+                      <span className="px-2 py-0.5 rounded-md bg-rose-500 text-white text-[11px] font-black">
+                        SAVE {discountPct}%
+                      </span>
+                    )}
+                  </div>
+
+                  <Link
+                    to={`/checkout?productId=${item._id}&qty=1`}
+                    style={{ backgroundColor: "#f59e0b", color: "#0f172a" }}
+                    className="w-full py-2.5 px-4 rounded-xl text-xs font-black inline-flex items-center justify-center gap-1.5 hover:opacity-95"
+                  >
+                    <span>Grab Exclusive Offer</span>
+                    <ArrowRight size={14} />
+                  </Link>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="mt-5 pt-3 border-t border-slate-800/80 flex items-center justify-between text-[11px] text-slate-400">
+          <span className="inline-flex items-center gap-1.5">
+            <ShieldCheck size={14} className="text-emerald-400" />
+            100% Genuine Manufacturer Warranty &amp; Free Doorstep Installation Included
+          </span>
+        </div>
+      </div>
+    </section>
+  );
+};
+
+export default ExclusiveOffersSection;

@@ -1,4 +1,5 @@
-﻿import { Router } from "express";
+﻿import { isOfferActiveNow } from "./exclusiveAndImportRoutes.js";
+import { Router } from "express";
 import Order from "../models/Order.js";
 import Product from "../models/Product.js";
 
@@ -35,7 +36,7 @@ router.post("/direct-session", async (req, res) => {
     }
 
     const qty = Math.max(1, Number(quantity || 1));
-    const baseTotal = Number(product.sellingPrice || product.price || 0) * qty;
+    const baseTotal = (isOfferActiveNow(product) ? Number(product.offerPrice) : Number(product.sellingPrice || product.price || 0)) * qty;
 
     // Add a 1-to-89 paise suffix so concurrent orders of the same product have distinct amounts
     const paiseOffset = (Math.floor(Math.random() * 89) + 1) / 100;
@@ -53,7 +54,7 @@ router.post("/direct-session", async (req, res) => {
           name: product.name,
           image: product.images?.[0] || product.image || "",
           quantity: qty,
-          price: Number(product.sellingPrice || product.price || 0),
+          price: (isOfferActiveNow(product) ? Number(product.offerPrice) : Number(product.sellingPrice || product.price || 0)),
         },
       ],
       totalAmount,
@@ -316,3 +317,4 @@ router.post("/webhook", async (req, res) => {
 });
 
 export default router;
+

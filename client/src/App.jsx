@@ -1,4 +1,6 @@
-﻿import CheckoutPage from "./pages/customer/CheckoutPage.jsx";
+﻿import AdminExclusiveOffers from "./pages/admin/AdminExclusiveOffers.jsx";
+import AdminAiExcelImport from "./pages/admin/AdminAiExcelImport.jsx";
+import CheckoutPage from "./pages/customer/CheckoutPage.jsx";
 import OrdersPage from "./pages/customer/OrdersPage.jsx";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { useAuth, AuthProvider } from "./context/AuthContext.jsx";
@@ -81,6 +83,8 @@ function App() {
             <Route index element={<Navigate to="dashboard" replace />} />
             <Route path="dashboard" element={<AdminRoute element={<AdminDashboard />} />} />
             <Route path="products" element={<AdminRoute element={<AdminProducts />} />} />
+            <Route path="offers" element={<AdminRoute element={<AdminExclusiveOffers />} />} />
+            <Route path="ai-import" element={<AdminRoute element={<AdminAiExcelImport />} />} />
             <Route path="orders" element={<AdminRoute element={<AdminOrders />} />} />
             <Route path="customers" element={<AdminRoute element={<AdminCustomers />} />} />
             <Route path="maintenance" element={<AdminRoute element={<AdminMaintenance />} />} />
@@ -98,5 +102,6 @@ function App() {
 }
 
 export default App;
+
 
 
