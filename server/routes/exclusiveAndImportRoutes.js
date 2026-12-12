@@ -40,7 +40,17 @@ router.get("/exclusive-offers", async (req, res) => {
   }
 });
 
-// GET /api/features/admin/offers (Admin — lists all configured offers including scheduled/expired)
+// GET /api/features/admin/all-products (Returns every product in catalog without 50-item pagination cap)
+router.get("/admin/all-products", async (req, res) => {
+  try {
+    const products = await Product.find({}).sort({ createdAt: -1 }).lean();
+    return res.status(200).json({ success: true, total: products.length, products });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// GET /api/features/admin/offers
 router.get("/admin/offers", async (req, res) => {
   try {
     const offers = await Product.find({ isExclusiveOffer: true }).sort({ updatedAt: -1 }).lean();
@@ -318,3 +328,4 @@ router.post("/admin/ai-approve-publish", async (req, res) => {
 });
 
 export default router;
+

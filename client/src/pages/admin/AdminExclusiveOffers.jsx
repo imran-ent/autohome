@@ -40,20 +40,36 @@ const AdminExclusiveOffers = () => {
   const loadData = async () => {
     setLoading(true);
     try {
-      const [prodRes, offRes] = await Promise.all([
-        api.get("/products?limit=500"),
+      const [allProdRes, offRes] = await Promise.all([
+        api.get("/features/admin/all-products").catch(() => null),
         api.get("/features/admin/offers"),
       ]);
-      const list = extractProductArray(prodRes.data);
+
+      let list = extractProductArray(allProdRes?.data);
+
+      // Fallback: paginate through /products?page=1,2,3... if backend hasn't restarted yet
+      if (list.length === 0) {
+        let page = 1;
+        let hasMore = true;
+        const collected = [];
+        while (hasMore && page <= 10) {
+          const res = await api.get(`/products?page=${page}&limit=50`);
+          const batch = extractProductArray(res.data);
+          if (batch.length === 0) {
+            hasMore = false;
+          } else {
+            collected.push(...batch);
+            if (batch.length < 50) hasMore = false;
+            page += 1;
+          }
+        }
+        list = collected;
+      }
+
       setProducts(list);
       setOffers(offRes.data?.offers || []);
     } catch {
-      try {
-        const fallbackRes = await api.get("/products");
-        setProducts(extractProductArray(fallbackRes.data));
-      } catch {
-        toast.error("Failed to load listed products");
-      }
+      toast.error("Failed to load listed products");
     } finally {
       setLoading(false);
     }
@@ -453,3 +469,4 @@ const AdminExclusiveOffers = () => {
 };
 
 export default AdminExclusiveOffers;
+
