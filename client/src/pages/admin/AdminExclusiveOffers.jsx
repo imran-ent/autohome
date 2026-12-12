@@ -42,7 +42,7 @@ const AdminExclusiveOffers = () => {
     try {
       const [allProdRes, offRes] = await Promise.all([
         api.get("/features/admin/all-products").catch(() => null),
-        api.get("/features/admin/offers"),
+        api.get("/features/admin/offers").catch(() => ({ data: { offers: [] } })),
       ]);
 
       let list = extractProductArray(allProdRes?.data);
@@ -469,4 +469,5 @@ const AdminExclusiveOffers = () => {
 };
 
 export default AdminExclusiveOffers;
+
 

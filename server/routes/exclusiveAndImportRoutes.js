@@ -1,12 +1,12 @@
 ﻿import { Router } from "express";
 import multer from "multer";
 import * as XLSX from "xlsx";
+import mongoose from "mongoose";
 import Product from "../models/Product.js";
 
 const router = Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
 
-// Helper: check if a product currently has an active time-bound exclusive offer
 export const isOfferActiveNow = (product) => {
   if (!product?.isExclusiveOffer || !product?.offerPrice) return false;
   const now = Date.now();
@@ -15,24 +15,21 @@ export const isOfferActiveNow = (product) => {
   return now >= start && now <= end;
 };
 
-// ============================================================================
-// PART A: TIME-LIMITED EXCLUSIVE OFFERS (Customer + Admin)
-// ============================================================================
-
-// GET /api/features/exclusive-offers (Public — only returns currently active deals)
+// GET /api/features/exclusive-offers (Public — currently active deals)
 router.get("/exclusive-offers", async (req, res) => {
   try {
     const now = new Date();
-    const offers = await Product.find({
-      isExclusiveOffer: true,
-      offerPrice: { $gt: 0 },
-      $and: [
-        { $or: [{ offerStartTime: null }, { offerStartTime: { $exists: false } }, { offerStartTime: { $lte: now } }] },
-        { $or: [{ offerEndTime: null }, { offerEndTime: { $exists: false } }, { offerEndTime: { $gte: now } }] },
-      ],
-    })
+    const offers = await Product.collection
+      .find({
+        isExclusiveOffer: true,
+        offerPrice: { $gt: 0 },
+        $and: [
+          { $or: [{ offerStartTime: null }, { offerStartTime: { $exists: false } }, { offerStartTime: { $lte: now } }] },
+          { $or: [{ offerEndTime: null }, { offerEndTime: { $exists: false } }, { offerEndTime: { $gte: now } }] },
+        ],
+      })
       .sort({ offerEndTime: 1, updatedAt: -1 })
-      .lean();
+      .toArray();
 
     return res.status(200).json({ success: true, offers });
   } catch (error) {
@@ -40,50 +37,65 @@ router.get("/exclusive-offers", async (req, res) => {
   }
 });
 
-// GET /api/features/admin/all-products (Returns every product in catalog without 50-item pagination cap)
+// GET /api/features/admin/all-products (Returns ALL 110+ products without 50-item pagination limit)
 router.get("/admin/all-products", async (req, res) => {
   try {
-    const products = await Product.find({}).sort({ createdAt: -1 }).lean();
+    const products = await Product.collection.find({}).sort({ createdAt: -1 }).toArray();
     return res.status(200).json({ success: true, total: products.length, products });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }
 });
 
-// GET /api/features/admin/offers
+// GET /api/features/admin/offers (Admin — lists all configured offers)
 router.get("/admin/offers", async (req, res) => {
   try {
-    const offers = await Product.find({ isExclusiveOffer: true }).sort({ updatedAt: -1 }).lean();
+    const offers = await Product.collection
+      .find({ isExclusiveOffer: true })
+      .sort({ updatedAt: -1 })
+      .toArray();
     return res.status(200).json({ success: true, offers });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }
 });
 
-// POST /api/features/admin/offers/:productId (Set or update an Exclusive Offer on a product)
+// POST /api/features/admin/offers/:productId (Set or remove an Exclusive Offer)
 router.post("/admin/offers/:productId", async (req, res) => {
   try {
     const { isExclusiveOffer = true, offerPrice, offerStartTime, offerEndTime, offerBadgeText } = req.body;
-    const product = await Product.findById(req.params.productId);
-    if (!product) {
+    const rawId = req.params.productId;
+    const filter = mongoose.Types.ObjectId.isValid(rawId)
+      ? { _id: new mongoose.Types.ObjectId(rawId) }
+      : { _id: rawId };
+
+    const updateDoc = isExclusiveOffer
+      ? {
+          $set: {
+            isExclusiveOffer: true,
+            offerPrice: Number(offerPrice || 0),
+            offerStartTime: offerStartTime ? new Date(offerStartTime) : null,
+            offerEndTime: offerEndTime ? new Date(offerEndTime) : null,
+            offerBadgeText: String(offerBadgeText || "Exclusive Deal").trim(),
+            updatedAt: new Date(),
+          },
+        }
+      : {
+          $set: {
+            isExclusiveOffer: false,
+            offerPrice: null,
+            offerStartTime: null,
+            offerEndTime: null,
+            updatedAt: new Date(),
+          },
+        };
+
+    const result = await Product.collection.updateOne(filter, updateDoc);
+    if (result.matchedCount === 0) {
       return res.status(404).json({ success: false, message: "Product not found" });
     }
 
-    await Product.updateOne(
-      { _id: product._id },
-      {
-        $set: {
-          isExclusiveOffer: Boolean(isExclusiveOffer),
-          offerPrice: isExclusiveOffer ? Number(offerPrice || 0) : null,
-          offerStartTime: isExclusiveOffer && offerStartTime ? new Date(offerStartTime) : null,
-          offerEndTime: isExclusiveOffer && offerEndTime ? new Date(offerEndTime) : null,
-          offerBadgeText: String(offerBadgeText || "Exclusive Deal").trim(),
-        },
-      },
-      { strict: false }
-    );
-
-    const updated = await Product.findById(product._id).lean();
+    const updated = await Product.collection.findOne(filter);
     return res.status(200).json({ success: true, product: updated });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
@@ -91,7 +103,7 @@ router.post("/admin/offers/:productId", async (req, res) => {
 });
 
 // ============================================================================
-// PART B: AI EXCEL PRICE-LIST PARSER + ADMIN APPROVAL BULK PUBLISHER
+// AI EXCEL PRICE-LIST PARSER + ADMIN APPROVAL BULK PUBLISHER
 // ============================================================================
 
 const parseNumber = (val) => {
@@ -100,7 +112,6 @@ const parseNumber = (val) => {
   return cleaned ? Number(cleaned) : 0;
 };
 
-// Smart fallback parser that extracts Ah, Voltage, Warranty, MRP, Dealer & Selling prices from raw Excel rows
 const smartFallbackExtract = (rows) => {
   return rows
     .map((row) => {
@@ -124,10 +135,13 @@ const smartFallbackExtract = (rows) => {
       ).trim();
       if (!name || name.length < 2) return null;
 
-      const brand = String(findCol(["brand", "make", "company"]) || "").trim() ||
-        (rawText.match(/\b(Exide|Amaron|Luminous|Livguard|Microtek|SF Sonic|Okaya|Tata Green)\b/i)?.[1] || "AutoHome");
+      const brand =
+        String(findCol(["brand", "make", "company"]) || "").trim() ||
+        rawText.match(/\b(Exide|Amaron|Luminous|Livguard|Microtek|SF Sonic|Okaya|Tata Green)\b/i)?.[1] ||
+        "AutoHome";
 
-      const category = String(findCol(["category", "type", "segment"]) || "").trim() ||
+      const category =
+        String(findCol(["category", "type", "segment"]) || "").trim() ||
         (/inverter|ups|sine/i.test(rawText)
           ? "Inverter"
           : /car|four|4w|suv/i.test(rawText)
@@ -174,7 +188,6 @@ const smartFallbackExtract = (rows) => {
     .filter(Boolean);
 };
 
-// POST /api/features/admin/ai-parse-excel
 router.post("/admin/ai-parse-excel", upload.single("file"), async (req, res) => {
   try {
     if (!req.file) {
@@ -194,22 +207,21 @@ router.post("/admin/ai-parse-excel", upload.single("file"), async (req, res) => 
     let extractedItems = null;
     let parserUsed = "Smart Spec & Price Extractor";
 
-    // Use Gemini AI if GEMINI_API_KEY is configured on Render
     const geminiKey = process.env.GEMINI_API_KEY;
     if (geminiKey) {
       try {
         const prompt = `You are an automotive and inverter battery catalog parser. Extract a JSON array of products from these spreadsheet rows.
 Each object MUST have exact keys:
-- "name" (string, clean product title)
-- "brand" (string, e.g. Exide, Amaron, Luminous, Microtek, Livguard)
-- "category" (string, e.g. Inverter Battery, Car Battery, Bike Battery, Inverter, Combo)
-- "capacity" (string, e.g. "150Ah", "35Ah", or "")
-- "voltage" (string, e.g. "12V", "24V")
-- "warranty" (string, e.g. "60 Months", "36+24 Months")
+- "name" (string)
+- "brand" (string)
+- "category" (string)
+- "capacity" (string, e.g. "150Ah")
+- "voltage" (string, e.g. "12V")
+- "warranty" (string, e.g. "60 Months")
 - "mrp" (number)
 - "dealerPrice" (number)
 - "sellingPrice" (number)
-- "currentStock" (number, default 10 if absent)
+- "currentStock" (number)
 
 Return ONLY valid JSON array with no markdown fences.
 Rows:
@@ -269,7 +281,6 @@ ${JSON.stringify(limitedRows)}`;
   }
 });
 
-// POST /api/features/admin/ai-approve-publish (Publishes admin-approved rows into MongoDB Products)
 router.post("/admin/ai-approve-publish", async (req, res) => {
   try {
     const { items } = req.body;
@@ -300,17 +311,20 @@ router.post("/admin/ai-approve-publish", async (req, res) => {
         trayStock: Number(item.currentStock || 10),
         reservedStock: 0,
         isActive: true,
+        updatedAt: new Date(),
       };
 
-      const existing = await Product.findOne({ name: { $regex: new RegExp(`^${cleanName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i") } });
+      const existing = await Product.collection.findOne({
+        name: { $regex: new RegExp(`^${cleanName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i") },
+      });
+
       if (existing) {
-        await Product.updateOne({ _id: existing._id }, { $set: docFields }, { strict: false });
+        await Product.collection.updateOne({ _id: existing._id }, { $set: docFields });
         updatedCount += 1;
       } else {
         await Product.collection.insertOne({
           ...docFields,
           createdAt: new Date(),
-          updatedAt: new Date(),
         });
         createdCount += 1;
       }
@@ -328,4 +342,3 @@ router.post("/admin/ai-approve-publish", async (req, res) => {
 });
 
 export default router;
-
