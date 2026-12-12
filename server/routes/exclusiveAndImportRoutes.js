@@ -1,6 +1,5 @@
 ﻿import { Router } from "express";
 import multer from "multer";
-import * as XLSX from "xlsx";
 import mongoose from "mongoose";
 import Product from "../models/Product.js";
 
@@ -249,10 +248,10 @@ router.post("/admin/ai-parse-excel", upload.single("file"), async (req, res) => 
       return res.status(400).json({ success: false, message: "Please upload an Excel (.xlsx/.xls) or CSV file." });
     }
 
-    const workbook = XLSX.read(req.file.buffer, { type: "buffer" });
+    const XLSX = await import("xlsx"); const workbook = (XLSX.default || XLSX).read(req.file.buffer, { type: "buffer" });
     const firstSheetName = workbook.SheetNames[0];
     const worksheet = workbook.Sheets[firstSheetName];
-    const rawRows = XLSX.utils.sheet_to_json(worksheet, { defval: "" });
+    const rawRows = (XLSX.default || XLSX).utils.sheet_to_json(worksheet, { defval: "" });
 
     if (!rawRows || rawRows.length === 0) {
       return res.status(400).json({ success: false, message: "The uploaded spreadsheet has no data rows." });
@@ -398,3 +397,4 @@ router.post("/admin/ai-approve-publish", async (req, res) => {
 });
 
 export default router;
+
