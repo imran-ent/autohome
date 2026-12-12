@@ -141,10 +141,12 @@ const ExclusiveOffersSection = () => {
           }
         >
           {offers.map((item) => {
-            const regularPrice = Number(item.sellingPrice || item.mrp || 0);
+            const mrpPrice = Number(item.mrp || 0);
+            const regularPrice = Number(item.sellingPrice || item.price || mrpPrice || 0);
             const offerPrice = Number(item.offerPrice || regularPrice);
+            const compareBase = mrpPrice > regularPrice ? mrpPrice : regularPrice;
             const discountPct =
-              regularPrice > offerPrice ? Math.round(((regularPrice - offerPrice) / regularPrice) * 100) : 0;
+              compareBase > offerPrice ? Math.round(((compareBase - offerPrice) / compareBase) * 100) : 0;
             const img = item.images?.[0] || item.image || "";
 
             return (
@@ -186,22 +188,41 @@ const ExclusiveOffersSection = () => {
                 </div>
 
                 <div className="pt-3 border-t border-slate-800 space-y-3">
-                  <div className="flex items-baseline justify-between">
-                    <div>
-                      <span className="text-2xl font-black text-amber-400">
-                        {formatCurrency(offerPrice)}
-                      </span>
-                      {regularPrice > offerPrice && (
-                        <span className="ml-2 text-xs text-slate-400 line-through">
-                          {formatCurrency(regularPrice)}
+                  <div className="space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                      {mrpPrice > offerPrice && (
+                        <span className="text-slate-400">
+                          MRP:{" "}
+                          <span className="line-through text-slate-500 font-semibold">
+                            {formatCurrency(mrpPrice)}
+                          </span>
+                        </span>
+                      )}
+                      {regularPrice > offerPrice && regularPrice !== mrpPrice && (
+                        <span className="text-slate-300">
+                          Regular:{" "}
+                          <span className="line-through text-slate-400 font-bold">
+                            {formatCurrency(regularPrice)}
+                          </span>
                         </span>
                       )}
                     </div>
-                    {discountPct > 0 && (
-                      <span className="px-2 py-0.5 rounded-md bg-rose-500 text-white text-[11px] font-black">
-                        SAVE {discountPct}%
-                      </span>
-                    )}
+
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <span className="block text-[10px] font-extrabold uppercase tracking-wider text-emerald-400">
+                          Exclusive Offer Price
+                        </span>
+                        <span className="text-2xl sm:text-3xl font-black text-amber-400 leading-none">
+                          {formatCurrency(offerPrice)}
+                        </span>
+                      </div>
+                      {discountPct > 0 && (
+                        <span className="px-2.5 py-1 rounded-lg bg-rose-500 text-white text-[11px] font-black shrink-0">
+                          SAVE {discountPct}%
+                        </span>
+                      )}
+                    </div>
                   </div>
 
                   <Link
