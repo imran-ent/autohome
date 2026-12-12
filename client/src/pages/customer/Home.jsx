@@ -271,12 +271,12 @@ const FeaturedProductCard = ({ p, navigate }) => {
           <div className="flex flex-wrap items-baseline gap-2">
             <span className="text-base sm:text-xl font-extrabold text-charcoal">
               {p.sellingPrice
-                ? `â‚¹${new Intl.NumberFormat("en-IN").format(p.sellingPrice)}`
-                : "â‚¹--"}
+                ? `\u20B9${new Intl.NumberFormat("en-IN").format(p.sellingPrice)}`
+                : "\u20B9--"}
             </span>
             {hasDiscount && (
               <span className="text-xs sm:text-sm text-gray-400 line-through">
-                â‚¹{new Intl.NumberFormat("en-IN").format(p.mrp)}
+                ₹{new Intl.NumberFormat("en-IN").format(p.mrp)}
               </span>
             )}
           </div>
@@ -615,7 +615,7 @@ const Home = () => {
                             <div className="text-right shrink-0">
                               <span className="text-sm font-extrabold text-charcoal block">
                                 {item.sellingPrice
-                                  ? `â‚¹${new Intl.NumberFormat("en-IN").format(item.sellingPrice)}`
+                                  ? `\u20B9${new Intl.NumberFormat("en-IN").format(item.sellingPrice)}`
                                   : "Enquire"}
                               </span>
                               <span className="text-[10px] font-semibold text-blue">

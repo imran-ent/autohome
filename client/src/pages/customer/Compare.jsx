@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+﻿import { useState, useEffect } from "react";
 import { Battery, X, ArrowRight, Check, ChevronRight } from "lucide-react";
 import { productService } from "../../services/productService.js";
 import toast from "react-hot-toast";
@@ -119,7 +119,7 @@ const Compare = () => {
                 </div>
                 <p className="text-sm text-gray-500 mb-2">{p.brand}</p>
                 <div className="flex items-baseline gap-1">
-                  <span className="text-base font-bold text-charcoal">{p.sellingPrice ? formatCurrency(p.sellingPrice) : "₹--"} </span>
+                  <span className="text-base font-bold text-charcoal">{p.sellingPrice ? formatCurrency(p.sellingPrice) : "\u20B9--"} </span>
                   <span className="text-xs text-gray-400">/{p.ahCapacity}Ah</span>
                 </div>
                 <span className={`inline-block text-[10px] font-bold px-2 py-0.5 rounded uppercase ${statusColor}`}>

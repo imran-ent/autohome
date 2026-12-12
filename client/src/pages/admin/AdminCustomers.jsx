@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+﻿import { useState, useEffect } from "react";
 import { Search, User, Battery, Headset, Clock } from "lucide-react";
 import { orderService } from "../../services/orderService.js";
 import toast from "react-hot-toast";
@@ -158,7 +158,7 @@ const AdminCustomers = () => {
         <Card className="p-6 elevated">
           <p className="text-sm font-medium text-gray-500 uppercase">Avg. Spent per Customer</p>
           <p className="text-2xl font-bold text-charcoal">
-            {customers.length > 0 ? formatCurrency(customers.reduce((sum, c) => sum + c.totalSpent, 0) / customers.length) : "₹0"}
+            {customers.length > 0 ? formatCurrency(customers.reduce((sum, c) => sum + c.totalSpent, 0) / customers.length) : "\u20B90"}
           </p>
         </Card>
       </div>
