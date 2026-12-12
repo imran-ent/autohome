@@ -1,7 +1,6 @@
 ﻿import { useState, useEffect } from "react";
-import { Flame, Clock, Trash2, PlusCircle, CheckCircle2 } from "lucide-react";
+import { Flame, Clock, Trash2, PlusCircle, CheckCircle2, Search } from "lucide-react";
 import api from "../../services/api.js";
-import { productService } from "../../services/productService.js";
 import { formatCurrency } from "../../utils/helpers.js";
 import toast from "react-hot-toast";
 
@@ -9,6 +8,7 @@ const AdminExclusiveOffers = () => {
   const [products, setProducts] = useState([]);
   const [offers, setOffers] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [productSearch, setProductSearch] = useState("");
 
   const [selectedProductId, setSelectedProductId] = useState("");
   const [offerPrice, setOfferPrice] = useState("");
@@ -17,18 +17,32 @@ const AdminExclusiveOffers = () => {
   const [offerBadgeText, setOfferBadgeText] = useState("Flash Deal");
   const [saving, setSaving] = useState(false);
 
+  const extractProductArray = (payload) => {
+    if (Array.isArray(payload)) return payload;
+    if (Array.isArray(payload?.products)) return payload.products;
+    if (Array.isArray(payload?.data?.products)) return payload.data.products;
+    if (Array.isArray(payload?.data)) return payload.data;
+    if (Array.isArray(payload?.items)) return payload.items;
+    return [];
+  };
+
   const loadData = async () => {
     setLoading(true);
     try {
       const [prodRes, offRes] = await Promise.all([
-        productService.getAll({ limit: 200 }),
+        api.get("/products?limit=500"),
         api.get("/features/admin/offers"),
       ]);
-      const pList = prodRes.data?.data?.products || prodRes.data?.products || prodRes.data?.data || [];
-      setProducts(Array.isArray(pList) ? pList : []);
+      const list = extractProductArray(prodRes.data);
+      setProducts(list);
       setOffers(offRes.data?.offers || []);
     } catch {
-      toast.error("Failed to load products or offers");
+      try {
+        const fallbackRes = await api.get("/products");
+        setProducts(extractProductArray(fallbackRes.data));
+      } catch {
+        toast.error("Failed to load listed products");
+      }
     } finally {
       setLoading(false);
     }
@@ -38,10 +52,20 @@ const AdminExclusiveOffers = () => {
     loadData();
   }, []);
 
+  const filteredProducts = products.filter((p) => {
+    const q = productSearch.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      String(p.name || "").toLowerCase().includes(q) ||
+      String(p.brand || "").toLowerCase().includes(q) ||
+      String(p.category || "").toLowerCase().includes(q)
+    );
+  });
+
   const handleCreateOffer = async (e) => {
     e.preventDefault();
     if (!selectedProductId || !offerPrice) {
-      toast.error("Select a product and enter an exclusive offer price.");
+      toast.error("Select a listed product and enter an exclusive offer price.");
       return;
     }
 
@@ -85,7 +109,7 @@ const AdminExclusiveOffers = () => {
           <span>Time-Limited Exclusive Offers</span>
         </h1>
         <p className="text-xs text-gray-500 mt-1">
-          Highlight selected products with special discounted prices during your chosen time window.
+          Pick any already-listed product from your catalog and assign a special timed offer price.
         </p>
       </div>
 
@@ -94,24 +118,45 @@ const AdminExclusiveOffers = () => {
         onSubmit={handleCreateOffer}
         className="bg-white rounded-2xl p-6 border border-gray-200 shadow-2xs space-y-4"
       >
-        <h2 className="text-sm font-extrabold text-gray-900 flex items-center gap-1.5">
-          <PlusCircle size={16} className="text-blue-600" />
-          <span>Schedule New Exclusive Offer</span>
-        </h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-extrabold text-gray-900 flex items-center gap-1.5">
+            <PlusCircle size={16} className="text-blue-600" />
+            <span>Select From Listed Products ({products.length} Available)</span>
+          </h2>
+
+          <div className="relative w-full sm:w-64">
+            <Search size={14} className="text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={productSearch}
+              onChange={(e) => setProductSearch(e.target.value)}
+              placeholder="Filter listed products..."
+              className="w-full pl-8 pr-3 py-1.5 text-xs border border-gray-300 rounded-xl focus:outline-none focus:border-blue-600"
+            />
+          </div>
+        </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           <div>
-            <label className="block text-[11px] font-bold text-gray-600 mb-1">Select Product *</label>
+            <label className="block text-[11px] font-bold text-gray-600 mb-1">
+              Select Listed Product *
+            </label>
             <select
               required
               value={selectedProductId}
               onChange={(e) => setSelectedProductId(e.target.value)}
-              className="w-full px-3 py-2.5 text-xs border border-gray-300 rounded-xl bg-white"
+              className="w-full px-3 py-2.5 text-xs border border-gray-300 rounded-xl bg-white font-semibold"
             >
-              <option value="">-- Choose a Product --</option>
-              {products.map((p) => (
+              <option value="">
+                {loading
+                  ? "Loading listed products..."
+                  : filteredProducts.length === 0
+                  ? "No matching products found"
+                  : `-- Choose a Product (${filteredProducts.length}) --`}
+              </option>
+              {filteredProducts.map((p) => (
                 <option key={p._id} value={p._id}>
-                  {p.name} (Regular: ₹{p.sellingPrice || p.price})
+                  {p.name} — ₹{Number(p.sellingPrice || p.price || 0).toLocaleString("en-IN")}
                 </option>
               ))}
             </select>
@@ -186,7 +231,7 @@ const AdminExclusiveOffers = () => {
           <div className="p-6 text-xs text-gray-400">Loading offers...</div>
         ) : offers.length === 0 ? (
           <div className="p-8 text-center text-xs text-gray-500">
-            No exclusive offers configured yet. Use the form above to feature a time-limited deal on your Home page.
+            No exclusive offers configured yet. Pick a listed product above to feature a timed deal on your Home page.
           </div>
         ) : (
           <div className="overflow-x-auto">
