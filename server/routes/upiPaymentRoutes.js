@@ -7,7 +7,6 @@ const router = Router();
 const STORE_UPI_ID = process.env.STORE_UPI_ID || "sumaiyaleathers@okaxis";
 const STORE_UPI_NAME = process.env.STORE_UPI_NAME || "AutoHome Batteries";
 const WEBHOOK_SECRET = process.env.UPI_WEBHOOK_SECRET || "autohome_upi_secret_2026";
-const AUTO_VERIFY_UTR = String(process.env.UPI_AUTO_VERIFY_UTR || "false").toLowerCase() === "true";
 
 const buildUpiLinks = (amountStr, txnRef) => {
   const note = `Order ${txnRef}`;
@@ -36,8 +35,11 @@ router.post("/direct-session", async (req, res) => {
     }
 
     const qty = Math.max(1, Number(quantity || 1));
-    const unitPrice = Number(product.sellingPrice || product.price || 0);
-    const totalAmount = unitPrice * qty;
+    const baseTotal = Number(product.sellingPrice || product.price || 0) * qty;
+
+    // Add a 1-to-89 paise suffix so concurrent orders of the same product have distinct amounts
+    const paiseOffset = (Math.floor(Math.random() * 89) + 1) / 100;
+    const totalAmount = Number((baseTotal + paiseOffset).toFixed(2));
 
     const uniqueSuffix = `${Date.now()}${Math.floor(1000 + Math.random() * 9000)}`;
     const generatedBookingId = `BK-${uniqueSuffix}`;
@@ -51,7 +53,7 @@ router.post("/direct-session", async (req, res) => {
           name: product.name,
           image: product.images?.[0] || product.image || "",
           quantity: qty,
-          price: unitPrice,
+          price: Number(product.sellingPrice || product.price || 0),
         },
       ],
       totalAmount,
@@ -85,8 +87,7 @@ router.post("/direct-session", async (req, res) => {
     }
 
     const amount = totalAmount.toFixed(2);
-    const txnRef = generatedBookingId;
-    const links = buildUpiLinks(amount, txnRef);
+    const links = buildUpiLinks(amount, generatedBookingId);
 
     return res.status(201).json({
       success: true,
@@ -94,7 +95,7 @@ router.post("/direct-session", async (req, res) => {
         _id: order._id,
         orderId: order._id,
         bookingId: generatedBookingId,
-        txnRef,
+        txnRef: generatedBookingId,
         amount,
         upiId: STORE_UPI_ID,
         merchantName: STORE_UPI_NAME,
@@ -145,16 +146,16 @@ router.get("/session/:orderId", async (req, res) => {
   }
 });
 
-// POST /api/payments/upi/verify-utr
+// POST /api/payments/upi/verify-utr (Fallback manual/1-tap confirmation)
 router.post("/verify-utr", async (req, res) => {
   try {
     const { orderId, utrNumber } = req.body;
     const cleanUtr = String(utrNumber || "").replace(/\s+/g, "").toUpperCase();
 
-    if (!/^[A-Z0-9]{12,22}$/.test(cleanUtr)) {
+    if (!/^[A-Z0-9]{10,22}$/.test(cleanUtr)) {
       return res.status(400).json({
         success: false,
-        message: "Enter a valid 12-digit UPI Reference / UTR number from your payment app.",
+        message: "Invalid reference format.",
       });
     }
 
@@ -169,36 +170,34 @@ router.post("/verify-utr", async (req, res) => {
       });
     }
 
-    const nextPaymentStatus = AUTO_VERIFY_UTR ? "paid" : "verifying";
-    const updateDoc = {
-      utrNumber: cleanUtr,
-      paymentMethod: "UPI",
-      paymentStatus: nextPaymentStatus,
-      status: "Confirmed",
-      ...(nextPaymentStatus === "paid" ? { paymentVerifiedAt: new Date() } : {}),
-    };
-
-    await Order.updateOne({ _id: orderId }, { $set: updateDoc });
+    await Order.updateOne(
+      { _id: orderId },
+      {
+        $set: {
+          utrNumber: cleanUtr,
+          paymentMethod: "UPI",
+          paymentStatus: "verifying",
+          status: "Confirmed",
+        },
+      }
+    );
     const updatedOrder = await Order.findById(orderId).lean();
 
     return res.status(200).json({
       success: true,
-      paymentStatus: nextPaymentStatus,
+      paymentStatus: "verifying",
       order: updatedOrder,
-      message:
-        nextPaymentStatus === "paid"
-          ? "Payment verified automatically! Your order is confirmed."
-          : "Payment reference verified! Your order is placed.",
+      message: "Order placed! Payment confirmation recorded.",
     });
   } catch (error) {
     return res.status(500).json({
       success: false,
-      message: error.message || "UTR verification failed",
+      message: error.message || "Verification failed",
     });
   }
 });
 
-// GET /api/payments/upi/orders-list?phone=...&ids=...
+// GET /api/payments/upi/orders-list
 router.get("/orders-list", async (req, res) => {
   try {
     const { phone, ids } = req.query;
@@ -233,6 +232,7 @@ router.get("/orders-list", async (req, res) => {
 });
 
 // POST /api/payments/upi/webhook
+// Receives automated bank SMS / notification forwarder credit alerts
 router.post("/webhook", async (req, res) => {
   try {
     const secret = req.headers["x-webhook-secret"] || req.body?.secret;
@@ -241,10 +241,19 @@ router.post("/webhook", async (req, res) => {
     }
 
     const rawText = String(req.body?.message || req.body?.text || "");
+    const lowerText = rawText.toLowerCase();
+
+    // Security guard: ignore outgoing debit notifications
+    if (/\b(debited|sent to|paid to|withdrawn|spent)\b/.test(lowerText) && !/\b(credited|received)\b/.test(lowerText)) {
+      return res.status(200).json({ success: true, ignored: true, message: "Ignored debit notification" });
+    }
+
     const explicitUtr = String(req.body?.utr || "").trim();
     const explicitAmount = Number(req.body?.amount || 0);
 
+    // Extract 12-digit UTR (e.g. "UPI Ref 434219882104" or "UTR 434219882104")
     const utrMatch = rawText.match(/\b(\d{12})\b/);
+    // Extract rupee amount (e.g. "Rs.15299.14", "INR 1,499.00", "₹1.00")
     const amtMatch = rawText.match(/(?:rs\.?|inr|₹)\s*([\d,]+(?:\.\d{1,2})?)/i);
 
     const utr = explicitUtr || (utrMatch ? utrMatch[1] : "");
@@ -254,18 +263,31 @@ router.post("/webhook", async (req, res) => {
       return res.status(400).json({ success: false, message: "No UTR or amount detected" });
     }
 
-    let order = utr ? await Order.findOne({ utrNumber: utr }) : null;
+    // Prevent replay of an already-used UTR
+    if (utr) {
+      const alreadyUsed = await Order.findOne({ utrNumber: utr, paymentStatus: "paid" }).lean();
+      if (alreadyUsed) {
+        return res.status(200).json({ success: true, message: "UTR already processed" });
+      }
+    }
+
+    // Match by Booking ID in note, or by exact amount within the last 30 minutes
+    const bookingMatch = rawText.match(/\b(BK-\d+)\b/i);
+    let order = bookingMatch
+      ? await Order.findOne({ bookingId: bookingMatch[1].toUpperCase(), paymentStatus: { $in: ["pending", "verifying"] } })
+      : null;
+
     if (!order && amount > 0) {
-      const twentyMinsAgo = new Date(Date.now() - 20 * 60 * 1000);
+      const thirtyMinsAgo = new Date(Date.now() - 30 * 60 * 1000);
       order = await Order.findOne({
         paymentStatus: { $in: ["pending", "verifying"] },
-        createdAt: { $gte: twentyMinsAgo },
+        createdAt: { $gte: thirtyMinsAgo },
         $or: [{ totalAmount: amount }, { totalPrice: amount }],
       }).sort({ createdAt: -1 });
     }
 
     if (!order) {
-      return res.status(404).json({ success: false, message: "No matching pending order" });
+      return res.status(404).json({ success: false, message: "No matching pending order found" });
     }
 
     await Order.updateOne(
@@ -282,7 +304,11 @@ router.post("/webhook", async (req, res) => {
 
     return res.status(200).json({
       success: true,
-      message: `Order ${order._id} automatically marked as Paid`,
+      orderId: order._id,
+      bookingId: order.bookingId,
+      utr,
+      amount,
+      message: `Order ${order.bookingId || order._id} automatically verified as Paid`,
     });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
