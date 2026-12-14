@@ -1,4 +1,4 @@
-﻿import { Router } from "express";
+import { Router } from "express";
 import multer from "multer";
 import Product from "../models/Product.js";
 
@@ -468,20 +468,7 @@ Return ONLY a valid JSON array (no markdown fences). Each object MUST have:
         if (!base.internetImageUrl) {
           base.internetImageUrl = await fetchInternetProductPhoto(base.name, base.brand);
         }
-        // Try generating AI studio product photo & benefit infographic via Gemini Image API
-        const studioImg = await generateGeminiImageBase64(
-          geminiKey,
-          `Create a clean e-commerce studio product photograph on a pure white background for ${base.brand} ${base.name} (${base.capacity} ${base.voltage} ${base.batteryType}), sharp commercial lighting, high resolution.`,
-          isImage ? req.file.buffer.toString("base64") : null,
-          mime || "image/jpeg"
-        );
-        if (studioImg) base.generatedProductImage = studioImg;
-
-        const benefitImg = await generateGeminiImageBase64(
-          geminiKey,
-          `Create a clean, modern e-commerce product benefit infographic card for ${base.brand} ${base.name}. Highlight these 4 benefits clearly with icons: ${base.benefits.join("; ")}. Dark navy and gold theme, readable bold typography.`
-        );
-        if (benefitImg) base.generatedBenefitImage = benefitImg;
+        // Instant packshot & benefit infographic already attached; user can click Regenerate Photos per item for Gemini Image AI
       }
       enrichedItems.push(base);
     }

@@ -1,4 +1,4 @@
-﻿import { useState } from "react";
+import { useState } from "react";
 import {
   Sparkles,
   UploadCloud,
@@ -37,7 +37,7 @@ const AdminAiProductImporter = () => {
       formData.append("file", file);
 
       const { data } = await api.post("/features/admin/ai-smart-extract", formData, {
-        headers: { "Content-Type": "multipart/form-data" },
+        headers: { "Content-Type": "multipart/form-data" }, timeout: 60000,
       });
 
       setParserUsed(data?.parserUsed || "Gemini Multimodal AI");
