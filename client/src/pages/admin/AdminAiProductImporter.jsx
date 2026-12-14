@@ -11,55 +11,303 @@ import {
   Check,
   Wand2,
 } from "lucide-react";
+import * as XLSX from "xlsx";
+import * as pdfjsLib from "pdfjs-dist";
+import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import api from "../../services/api.js";
 import { formatCurrency } from "../../utils/helpers.js";
 import toast from "react-hot-toast";
 
+pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
+
+const escapeXml = (str = "") =>
+  String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
+
+const buildBenefitSvgDataUri = (item) => {
+  const brand = escapeXml(item.brand || "AUTOHOME");
+  const name = escapeXml((item.name || "Battery").slice(0, 42));
+  const benefits = (
+    Array.isArray(item.benefits) && item.benefits.length > 0
+      ? item.benefits
+      : [
+          `${item.warranty || "60 Months"} Official Manufacturer Warranty`,
+          `High-Backup ${item.capacity || "150Ah"} Deep-Cycle Performance`,
+          `Ideal For: ${(item.suitableFor || ["2 BHK Home, Shops & Office"]).join(", ")}`,
+          "Free Doorstep Delivery & Professional Installation",
+        ]
+  ).slice(0, 4);
+
+  const cardsSvg = benefits
+    .map((b, idx) => {
+      const y = 250 + idx * 115;
+      return `<rect x="70" y="${y}" width="660" height="92" rx="18" fill="#1e293b" stroke="#334155" stroke-width="2"/>
+        <circle cx="122" cy="${y + 46}" r="22" fill="#10b981"/>
+        <text x="122" y="${y + 53}" text-anchor="middle" fill="#ffffff" font-family="Arial,sans-serif" font-size="22" font-weight="bold">✓</text>
+        <text x="165" y="${y + 53}" fill="#f8fafc" font-family="Arial,sans-serif" font-size="21" font-weight="bold">${escapeXml(
+        String(b).slice(0, 48)
+      )}</text>`;
+    })
+    .join("");
+
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="800" viewBox="0 0 800 800">
+    <rect width="800" height="800" fill="#0f172a"/>
+    <rect x="70" y="55" width="240" height="38" rx="19" fill="#f59e0b"/>
+    <text x="190" y="80" text-anchor="middle" fill="#0f172a" font-family="Arial,sans-serif" font-size="16" font-weight="900">WHY CHOOSE ${brand}</text>
+    <text x="70" y="142" fill="#ffffff" font-family="Arial,sans-serif" font-size="32" font-weight="900">Key Features &amp; Benefits</text>
+    <text x="70" y="182" fill="#94a3b8" font-family="Arial,sans-serif" font-size="20">${name}</text>
+    ${cardsSvg}
+    <text x="400" y="748" text-anchor="middle" fill="#64748b" font-family="Arial,sans-serif" font-size="17" font-weight="bold">AUTOHOME BATTERIES • VERIFIED PRODUCT SPECS</text>
+  </svg>`;
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+};
+
+const fileToDataUrl = (file) =>
+  new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+
+// Renders first 2 pages of a PDF into crisp JPEG data URLs for Puter Vision AI
+const pdfToPageImages = async (file) => {
+  const buffer = await file.arrayBuffer();
+  const pdf = await pdfjsLib.getDocument({ data: buffer }).promise;
+  const maxPages = Math.min(pdf.numPages, 2);
+  const pageUrls = [];
+
+  for (let p = 1; p <= maxPages; p++) {
+    const page = await pdf.getPage(p);
+    const viewport = page.getViewport({ scale: 1.6 });
+    const canvas = document.createElement("canvas");
+    canvas.width = viewport.width;
+    canvas.height = viewport.height;
+    const ctx = canvas.getContext("2d");
+    await page.render({ canvasContext: ctx, viewport }).promise;
+    pageUrls.push(canvas.toDataURL("image/jpeg", 0.85));
+  }
+  return pageUrls;
+};
+
+const extractPuterText = (resp) => {
+  if (!resp) return "";
+  if (typeof resp === "string") return resp;
+  if (resp?.message?.content) {
+    if (typeof resp.message.content === "string") return resp.message.content;
+    if (Array.isArray(resp.message.content)) {
+      return resp.message.content.map((c) => c.text || "").join("\n");
+    }
+  }
+  return String(resp);
+};
+
+const parseJsonArrayFromAi = (rawText) => {
+  const cleaned = String(rawText || "")
+    .replace(/```json/gi, "")
+    .replace(/```/g, "")
+    .trim();
+  const startIdx = cleaned.indexOf("[");
+  const endIdx = cleaned.lastIndexOf("]");
+  if (startIdx !== -1 && endIdx !== -1) {
+    return JSON.parse(cleaned.slice(startIdx, endIdx + 1));
+  }
+  const parsed = JSON.parse(cleaned);
+  return Array.isArray(parsed) ? parsed : [parsed];
+};
+
+const normalizeItem = (raw, fallbackPhoto = "") => {
+  const name = String(raw.name || "Battery Product").trim();
+  const brand = String(raw.brand || "Exide").trim();
+  const ahNum = Number(String(raw.ahCapacity || raw.capacity || "").replace(/[^0-9.]/g, "")) || 0;
+  const capacity = raw.capacity ? String(raw.capacity).trim() : ahNum > 0 ? `${ahNum}Ah` : "";
+  const voltage = String(raw.voltage || "12V").trim();
+  const warranty = String(raw.warranty || "60 Months").trim();
+  const mrp = Number(String(raw.mrp || 0).replace(/[^0-9.]/g, "")) || 0;
+  const dealerPrice = Number(String(raw.dealerPrice || 0).replace(/[^0-9.]/g, "")) || Math.round(mrp * 0.78);
+  const sellingPrice = Number(String(raw.sellingPrice || 0).replace(/[^0-9.]/g, "")) || Math.round(mrp * 0.88) || mrp;
+  const sku = String(raw.sku || `${brand.slice(0, 3).toUpperCase()}-${ahNum || 150}-${Math.floor(1000 + Math.random() * 9000)}`).trim();
+
+  const suitableFor =
+    Array.isArray(raw.suitableFor) && raw.suitableFor.length > 0
+      ? raw.suitableFor.map(String)
+      : ahNum >= 150
+      ? ["2 BHK Home", "3 BHK Home", "Shops & Office"]
+      : ["1 BHK Home", "Essential Backup"];
+
+  const benefits =
+    Array.isArray(raw.benefits) && raw.benefits.length > 0
+      ? raw.benefits.map(String)
+      : [
+          `${warranty} Official Manufacturer Warranty`,
+          `${capacity || "High Capacity"} Extended Power Backup`,
+          "Fast Recharge & Low Maintenance Design",
+          "Free Doorstep Delivery & Installation",
+        ];
+
+  const base = {
+    name,
+    brand,
+    sku,
+    category: String(raw.category || "Inverter Batteries").trim(),
+    batteryType: String(raw.batteryType || "Tall Tubular").trim(),
+    ahCapacity: ahNum,
+    capacity,
+    voltage,
+    warranty,
+    mrp: mrp || sellingPrice,
+    dealerPrice: dealerPrice || Math.round((sellingPrice || mrp) * 0.78),
+    sellingPrice: sellingPrice || mrp,
+    currentStock: Number(raw.currentStock || 10),
+    suitableFor,
+    benefits,
+    description: String(
+      raw.description ||
+        `${brand} ${name} (${capacity}, ${voltage}) backed by ${warranty} official warranty. Ideal for ${suitableFor.join(", ")}.`
+    ).trim(),
+    internetImageUrl: fallbackPhoto,
+    generatedProductImage: fallbackPhoto,
+    generatedBenefitImage: "",
+    approved: true,
+  };
+
+  base.generatedBenefitImage = buildBenefitSvgDataUri(base);
+  return base;
+};
+
 const AdminAiProductImporter = () => {
   const [file, setFile] = useState(null);
   const [parsing, setParsing] = useState(false);
+  const [statusText, setStatusText] = useState("");
   const [parserUsed, setParserUsed] = useState("");
   const [items, setItems] = useState([]);
   const [publishing, setPublishing] = useState(false);
   const [regeneratingIdx, setRegeneratingIdx] = useState(null);
 
+  const generateAiProductImageWithPuter = async (item) => {
+    if (!window.puter?.ai?.txt2img) return null;
+    try {
+      const prompt = `Commercial e-commerce studio packshot photograph on a pure white background of a ${item.brand} ${item.name} ${item.capacity} ${item.voltage} ${item.batteryType} battery, clean product label, sharp studio lighting, front angle, high resolution`;
+      const imgEl = await window.puter.ai.txt2img(prompt);
+      if (imgEl?.src) return imgEl.src;
+    } catch {
+      // Ignore if txt2img quota or popup dismissed
+    }
+    return null;
+  };
+
   const handleUploadAndExtract = async (e) => {
     e.preventDefault();
     if (!file) {
-      toast.error("Choose a PDF brochure, Product Photo, or Excel/CSV file first.");
+      toast.error("Choose a Product Photo, PDF Brochure, or Excel/CSV file first.");
+      return;
+    }
+    if (!window.puter?.ai?.chat) {
+      toast.error("Puter.js AI is still loading. Refresh the page and try again.");
       return;
     }
 
     setParsing(true);
     setItems([]);
+
+    const fileName = file.name.toLowerCase();
+    const isPdf = file.type === "application/pdf" || fileName.endsWith(".pdf");
+    const isImage = file.type.startsWith("image/") || /\.(png|jpe?g|webp|heic)$/i.test(fileName);
+
+    const schemaInstruction = `Extract EVERY battery or inverter product visible and define ALL catalog fields accurately.
+Return ONLY a valid JSON array (no markdown fences, no commentary). Each object MUST have:
+- "name" (full product title)
+- "brand" (e.g. Exide, Amaron, Microtek, Luminous, SF Sonic, Livguard)
+- "sku" (model code / part number)
+- "category" (choose one: "Inverter Batteries", "Home Inverter", "Combo Home Inverter & Batteries", "Lithium Batteries", "Car", "Two Wheeler", "Three Wheeler")
+- "batteryType" (e.g. "Tall Tubular", "Flat Plate", "Lithium LiFePO4", "SMF VRLA", "Pure Sine Wave")
+- "ahCapacity" (number, e.g. 150)
+- "capacity" (string, e.g. "150Ah" or "900VA")
+- "voltage" (string, e.g. "12V")
+- "warranty" (string, e.g. "60 Months")
+- "mrp" (number)
+- "dealerPrice" (number, estimate 78% of sellingPrice if not shown)
+- "sellingPrice" (number, estimate 88% of mrp if only MRP is shown)
+- "currentStock" (number, default 10)
+- "suitableFor" (array of 2-3 strings like ["2 BHK Home", "3 BHK Home", "Shops"])
+- "benefits" (array of 4 short customer benefit bullet points)
+- "description" (2-sentence persuasive product description)`;
+
     try {
-      const formData = new FormData();
-      formData.append("file", file);
+      let extractedRaw = [];
+      let uploadedPreview = "";
 
-      const { data } = await api.post("/features/admin/ai-smart-extract", formData, {
-        headers: { "Content-Type": "multipart/form-data" }, timeout: 60000,
-      });
+      if (isImage) {
+        setStatusText("Reading product photo with Puter Vision AI...");
+        uploadedPreview = await fileToDataUrl(file);
+        const aiResp = await window.puter.ai.chat(schemaInstruction, uploadedPreview, {
+          model: "gpt-4o",
+        });
+        extractedRaw = parseJsonArrayFromAi(extractPuterText(aiResp));
+        setParserUsed("Puter.js Vision AI (Image OCR & Spec Extractor)");
+      } else if (isPdf) {
+        setStatusText("Rendering PDF brochure pages for Puter Vision AI...");
+        const pageImages = await pdfToPageImages(file);
+        for (let p = 0; p < pageImages.length; p++) {
+          setStatusText(`Analyzing PDF page ${p + 1} of ${pageImages.length} with Puter AI...`);
+          const aiResp = await window.puter.ai.chat(schemaInstruction, pageImages[p], {
+            model: "gpt-4o",
+          });
+          const pageItems = parseJsonArrayFromAi(extractPuterText(aiResp));
+          extractedRaw.push(...pageItems);
+        }
+        setParserUsed("Puter.js Vision AI (Multi-Page PDF Extractor)");
+      } else {
+        setStatusText("Parsing spreadsheet rows & enriching specs with Puter AI...");
+        const buf = await file.arrayBuffer();
+        const wb = XLSX.read(buf, { type: "array" });
+        const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: "" }).slice(0, 60);
+        if (rows.length === 0) {
+          throw new Error("The uploaded Excel/CSV file has no data rows.");
+        }
+        const aiResp = await window.puter.ai.chat(
+          `${schemaInstruction}\n\nSpreadsheet rows:\n${JSON.stringify(rows)}`,
+          { model: "gpt-4o-mini" }
+        );
+        extractedRaw = parseJsonArrayFromAi(extractPuterText(aiResp));
+        setParserUsed("Puter.js AI Spreadsheet & Spec Enricher");
+      }
 
-      setParserUsed(data?.parserUsed || "Gemini Multimodal AI");
-      setItems(data?.items || []);
-      toast.success(`Extracted ${data?.items?.length || 0} products with auto-generated photos & benefit cards!`);
+      const normalized = extractedRaw.map((r) => normalizeItem(r, uploadedPreview));
+
+      // Auto-generate studio AI packshot via Puter txt2img for the first 3 items if no photo uploaded
+      for (let i = 0; i < Math.min(normalized.length, 3); i++) {
+        if (!normalized[i].generatedProductImage) {
+          setStatusText(`Generating AI studio product image (${i + 1}/${Math.min(normalized.length, 3)})...`);
+          const aiImg = await generateAiProductImageWithPuter(normalized[i]);
+          if (aiImg) {
+            normalized[i].generatedProductImage = aiImg;
+            normalized[i].internetImageUrl = aiImg;
+          }
+        }
+      }
+
+      setItems(normalized);
+      toast.success(`Puter AI extracted ${normalized.length} products with specs & visuals!`);
     } catch (err) {
-      toast.error(err?.response?.data?.message || "Failed to analyze file");
+      console.error("Puter AI extract error:", err);
+      toast.error(err?.message || "Failed to analyze file with Puter AI");
     } finally {
       setParsing(false);
+      setStatusText("");
     }
   };
 
   const updateItemField = (index, field, value) => {
-    setItems((prev) =>
-      prev.map((row, i) => (i === index ? { ...row, [field]: value } : row))
-    );
+    setItems((prev) => prev.map((row, i) => (i === index ? { ...row, [field]: value } : row)));
   };
 
   const toggleApprove = (index) => {
-    setItems((prev) =>
-      prev.map((row, i) => (i === index ? { ...row, approved: !row.approved } : row))
-    );
+    setItems((prev) => prev.map((row, i) => (i === index ? { ...row, approved: !row.approved } : row)));
   };
 
   const removeRow = (index) => {
@@ -69,22 +317,24 @@ const AdminAiProductImporter = () => {
   const handleRegenerateMedia = async (index) => {
     setRegeneratingIdx(index);
     try {
-      const { data } = await api.post("/features/admin/ai-generate-media", { item: items[index] });
+      const target = items[index];
+      const aiImg = await generateAiProductImageWithPuter(target);
+      const updatedBenefit = buildBenefitSvgDataUri(target);
       setItems((prev) =>
         prev.map((row, i) =>
           i === index
             ? {
                 ...row,
-                internetImageUrl: data.internetImageUrl || row.internetImageUrl,
-                generatedProductImage: data.generatedProductImage || row.generatedProductImage,
-                generatedBenefitImage: data.generatedBenefitImage || row.generatedBenefitImage,
+                internetImageUrl: aiImg || row.internetImageUrl,
+                generatedProductImage: aiImg || row.generatedProductImage,
+                generatedBenefitImage: updatedBenefit,
               }
             : row
         )
       );
-      toast.success("Refreshed product & benefit visuals!");
+      toast.success("Generated fresh Puter AI product photo & benefit card!");
     } catch {
-      toast.error("Could not regenerate visuals");
+      toast.error("Could not generate image");
     } finally {
       setRegeneratingIdx(null);
     }
@@ -116,14 +366,13 @@ const AdminAiProductImporter = () => {
       <div>
         <h1 className="text-2xl font-black text-gray-900 flex items-center gap-2">
           <Sparkles className="text-amber-500" size={24} />
-          <span>AI Multimodal Product &amp; Catalog Studio</span>
+          <span>AI Multimodal Product &amp; Catalog Studio (Puter.js AI)</span>
         </h1>
         <p className="text-xs text-gray-500 mt-1">
-          Upload a <strong>Product Photo</strong>, a <strong>Distributor PDF</strong>, or an <strong>Excel/CSV Price List</strong>. AI defines every field, retrieves matching product photos, and creates studio product &amp; benefit graphics automatically.
+          Powered by <strong>Puter.js Free Multimodal AI</strong> — upload a <strong>Battery Photo</strong>, <strong>PDF Brochure</strong>, or <strong>Excel/CSV Price List</strong>. AI defines every field, generates studio product photos, and creates benefit infographic cards directly in your browser.
         </p>
       </div>
 
-      {/* Upload Dropzone Card */}
       <form
         onSubmit={handleUploadAndExtract}
         className="bg-white rounded-2xl p-6 border border-gray-200 shadow-2xs space-y-4"
@@ -133,14 +382,14 @@ const AdminAiProductImporter = () => {
             <ImageIcon className="text-blue-600 shrink-0" size={18} />
             <div>
               <p className="font-extrabold text-gray-900">Product Photo / Box Label</p>
-              <p className="text-[11px] text-gray-500">Reads model, Ah, warranty &amp; creates studio photo</p>
+              <p className="text-[11px] text-gray-500">Puter Vision OCR reads model, Ah &amp; warranty</p>
             </div>
           </div>
           <div className="p-3 rounded-xl bg-amber-50/70 border border-amber-100 flex items-center gap-2.5">
             <FileText className="text-amber-600 shrink-0" size={18} />
             <div>
               <p className="font-extrabold text-gray-900">PDF Brochure / Rate Card</p>
-              <p className="text-[11px] text-gray-500">Extracts every model, MRP, specs &amp; benefits</p>
+              <p className="text-[11px] text-gray-500">Renders pages &amp; extracts every model automatically</p>
             </div>
           </div>
           <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-100 flex items-center gap-2.5">
@@ -158,7 +407,7 @@ const AdminAiProductImporter = () => {
             {file ? file.name : "Select a Photo (JPG/PNG), PDF Brochure, or Excel/CSV File"}
           </p>
           <p className="text-xs text-gray-400 mt-1 mb-4">
-            Supports .pdf, .jpg, .jpeg, .png, .webp, .xlsx, .xls, .csv (up to 20MB)
+            Supports .pdf, .jpg, .jpeg, .png, .webp, .xlsx, .xls, .csv — Zero API key required
           </p>
           <input
             type="file"
@@ -168,7 +417,8 @@ const AdminAiProductImporter = () => {
           />
         </div>
 
-        <div className="flex justify-end">
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-xs font-bold text-blue-700">{statusText}</span>
           <button
             type="submit"
             disabled={parsing || !file}
@@ -176,12 +426,11 @@ const AdminAiProductImporter = () => {
             className="px-6 py-3 rounded-xl text-xs font-extrabold inline-flex items-center gap-2 cursor-pointer disabled:opacity-50"
           >
             <Wand2 size={15} />
-            <span>{parsing ? "AI Extracting Specs & Generating Photos..." : "Extract Fields & Generate Visuals →"}</span>
+            <span>{parsing ? "Puter AI Processing..." : "Extract Fields & Generate Visuals →"}</span>
           </button>
         </div>
       </form>
 
-      {/* Staged AI Review Cards (Editable Fields + Product & Benefit Visuals) */}
       {items.length > 0 && (
         <div className="space-y-4">
           <div className="bg-white rounded-2xl p-4 border border-gray-200 flex flex-wrap items-center justify-between gap-3">
@@ -236,7 +485,7 @@ const AdminAiProductImporter = () => {
                       className="inline-flex items-center gap-1 text-xs font-bold text-blue-600 hover:underline cursor-pointer"
                     >
                       <RefreshCw size={13} className={regeneratingIdx === idx ? "animate-spin" : ""} />
-                      <span>{regeneratingIdx === idx ? "Generating..." : "Regenerate Photos"}</span>
+                      <span>{regeneratingIdx === idx ? "Generating..." : "Generate AI Photo (Puter)"}</span>
                     </button>
                     <button
                       type="button"
@@ -249,22 +498,27 @@ const AdminAiProductImporter = () => {
                 </div>
 
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-                  {/* Left: Visual Gallery Preview (Internet/Studio Photo + Benefit Infographic) */}
                   <div className="lg:col-span-4 grid grid-cols-2 gap-3">
                     <div className="border border-gray-200 rounded-xl p-2 bg-gray-50 flex flex-col">
                       <span className="text-[10px] font-extrabold text-gray-500 uppercase mb-1">
                         1. Product Photo
                       </span>
-                      <img
-                        src={item.internetImageUrl || item.generatedProductImage}
-                        alt={item.name}
-                        className="w-full h-36 object-contain rounded-lg bg-white p-1"
-                      />
+                      {item.internetImageUrl || item.generatedProductImage ? (
+                        <img
+                          src={item.internetImageUrl || item.generatedProductImage}
+                          alt={item.name}
+                          className="w-full h-36 object-contain rounded-lg bg-white p-1"
+                        />
+                      ) : (
+                        <div className="w-full h-36 rounded-lg bg-white border border-dashed border-gray-300 flex items-center justify-center text-[11px] text-gray-400 text-center p-2">
+                          Click &quot;Generate AI Photo&quot; or paste URL below
+                        </div>
+                      )}
                       <input
                         type="text"
                         value={item.internetImageUrl || ""}
                         onChange={(e) => updateItemField(idx, "internetImageUrl", e.target.value)}
-                        placeholder="Or paste custom image URL..."
+                        placeholder="Paste image URL or use Puter AI..."
                         className="mt-2 w-full px-2 py-1 text-[10px] border border-gray-300 rounded bg-white"
                       />
                     </div>
@@ -284,7 +538,6 @@ const AdminAiProductImporter = () => {
                     </div>
                   </div>
 
-                  {/* Right: All Auto-Defined Catalog Fields */}
                   <div className="lg:col-span-8 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
                     <div className="col-span-2 sm:col-span-3">
                       <label className="block text-[10px] font-bold text-gray-500 mb-0.5">Product Title</label>
