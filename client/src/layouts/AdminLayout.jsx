@@ -1,4 +1,4 @@
-﻿import { useState } from "react";
+import { useState } from "react";
 import { Outlet, Link, useLocation } from "react-router-dom";
 import { useAuth } from "../context/AuthContext.jsx";
 import {
@@ -25,7 +25,7 @@ const AdminLayout = () => {
     { name: "Dashboard", path: "/admin/dashboard", icon: "layout" },
     { name: "Products", path: "/admin/products", icon: "battery" },
     { name: "Exclusive Offers", path: "/admin/offers" },
-    { name: "AI Excel Import", path: "/admin/ai-import" },
+    { name: "AI Product Studio", path: "/admin/ai-import" },
     { name: "Orders", path: "/admin/orders", icon: "shopping-cart" },
     { name: "Customers", path: "/admin/customers", icon: "users" },
     { name: "Maintenance", path: "/admin/maintenance", icon: "headset" },
