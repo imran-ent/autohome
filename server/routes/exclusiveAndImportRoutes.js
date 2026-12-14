@@ -588,4 +588,64 @@ router.post("/admin/ai-approve-publish", async (req, res) => {
   }
 });
 
+// Fetch up to 4 real internet product reference photos for a given brand + model/SKU
+router.post("/admin/ai-fetch-reference", async (req, res) => {
+  try {
+    const { name = "", brand = "", sku = "" } = req.body || {};
+    const query = `${brand} ${name} ${sku} battery product`.trim();
+    const candidates = [];
+
+    // 1. Check sibling products in our own database first
+    if (brand) {
+      const siblings = await Product.find({
+        brand: new RegExp(String(brand).replace(/[.*+?^${}()|[\]\\]/g, "\\export default router;"), "i"),
+        "images.0": { $exists: true, $ne: "" },
+      })
+        .limit(2)
+        .lean();
+      for (const s of siblings) {
+        if (s.images?.[0] && /^https?:\/\//i.test(s.images[0])) {
+          candidates.push(s.images[0]);
+        }
+      }
+    }
+
+    // 2. Query DuckDuckGo Image Search for matching battery model reference photos
+    const searchQ = encodeURIComponent(query);
+    const tokenPage = await fetch(`https://duckduckgo.com/?q=${searchQ}&iax=images&ia=images`, {
+      headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)" },
+    });
+    const html = await tokenPage.text();
+    const vqdMatch = html.match(/vqd=['"]([^'"]+)['"]/);
+    if (vqdMatch?.[1]) {
+      const imgResp = await fetch(
+        `https://duckduckgo.com/i.js?l=us-en&o=json&q=${searchQ}&vqd=${encodeURIComponent(vqdMatch[1])}&f=,,,&p=1`,
+        { headers: { "User-Agent": "Mozilla/5.0", Referer: "https://duckduckgo.com/" } }
+      );
+      if (imgResp.ok) {
+        const imgData = await imgResp.json();
+        for (const r of imgData?.results || []) {
+          if (
+            r.image &&
+            /^https:\/\//i.test(r.image) &&
+            !/shutterstock|alamy|getty|istockphoto/i.test(r.image) &&
+            !candidates.includes(r.image)
+          ) {
+            candidates.push(r.image);
+          }
+          if (candidates.length >= 4) break;
+        }
+      }
+    }
+
+    return res.status(200).json({
+      success: true,
+      referenceImages: candidates.slice(0, 4),
+      primaryUrl: candidates[0] || "",
+    });
+  } catch (error) {
+    return res.status(200).json({ success: true, referenceImages: [], primaryUrl: "" });
+  }
+});
+
 export default router;

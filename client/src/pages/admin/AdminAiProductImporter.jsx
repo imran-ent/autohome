@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef } from "react";
 import {
   Sparkles,
   UploadCloud,
@@ -10,6 +10,9 @@ import {
   RefreshCw,
   Check,
   Wand2,
+  FolderOpen,
+  Globe,
+  Upload,
 } from "lucide-react";
 import * as XLSX from "xlsx";
 import * as pdfjsLib from "pdfjs-dist";
@@ -74,7 +77,6 @@ const fileToDataUrl = (file) =>
     reader.readAsDataURL(file);
   });
 
-// Renders first 2 pages of a PDF into crisp JPEG data URLs for Puter Vision AI
 const pdfToPageImages = async (file) => {
   const buffer = await file.arrayBuffer();
   const pdf = await pdfjsLib.getDocument({ data: buffer }).promise;
@@ -170,6 +172,7 @@ const normalizeItem = (raw, fallbackPhoto = "") => {
         `${brand} ${name} (${capacity}, ${voltage}) backed by ${warranty} official warranty. Ideal for ${suitableFor.join(", ")}.`
     ).trim(),
     internetImageUrl: fallbackPhoto,
+    referenceCandidates: fallbackPhoto ? [fallbackPhoto] : [],
     generatedProductImage: fallbackPhoto,
     generatedBenefitImage: "",
     approved: true,
@@ -179,31 +182,79 @@ const normalizeItem = (raw, fallbackPhoto = "") => {
   return base;
 };
 
+const isSupportedCatalogFile = (f) =>
+  /\.(pdf|png|jpe?g|webp|heic|xlsx|xls|csv)$/i.test(f?.name || "");
+
 const AdminAiProductImporter = () => {
-  const [file, setFile] = useState(null);
+  const [files, setFiles] = useState([]);
   const [parsing, setParsing] = useState(false);
   const [statusText, setStatusText] = useState("");
   const [parserUsed, setParserUsed] = useState("");
   const [items, setItems] = useState([]);
   const [publishing, setPublishing] = useState(false);
-  const [regeneratingIdx, setRegeneratingIdx] = useState(null);
+  const [busyCardIdx, setBusyCardIdx] = useState(null);
 
-  const generateAiProductImageWithPuter = async (item) => {
+  const folderInputRef = useRef(null);
+  const fileInputRef = useRef(null);
+
+  const handleFilesSelected = (fileList) => {
+    const valid = Array.from(fileList || []).filter(isSupportedCatalogFile);
+    if (valid.length === 0) {
+      toast.error("No supported PDF, Photo, or Excel/CSV files found in selection.");
+      return;
+    }
+    setFiles(valid);
+    toast.success(`Selected ${valid.length} file${valid.length === 1 ? "" : "s"} for AI extraction`);
+  };
+
+  // Fetches real internet product photos of the exact battery model for visual reference
+  const fetchInternetReferencesForItem = async (item) => {
+    try {
+      const { data } = await api.post("/features/admin/ai-fetch-reference", {
+        name: item.name,
+        brand: item.brand,
+        sku: item.sku,
+      });
+      return {
+        referenceImages: data?.referenceImages || [],
+        primaryUrl: data?.primaryUrl || "",
+      };
+    } catch {
+      return { referenceImages: [], primaryUrl: "" };
+    }
+  };
+
+  // Uses Puter AI (Vision description of internet reference + txt2img) to generate a studio packshot matching the reference model
+  const generateStudioImageFromReference = async (item, referenceUrl) => {
     if (!window.puter?.ai?.txt2img) return null;
     try {
-      const prompt = `Commercial e-commerce studio packshot photograph on a pure white background of a ${item.brand} ${item.name} ${item.capacity} ${item.voltage} ${item.batteryType} battery, clean product label, sharp studio lighting, front angle, high resolution`;
+      let visualDetails = "";
+      if (referenceUrl && window.puter?.ai?.chat) {
+        try {
+          const descResp = await window.puter.ai.chat(
+            `Describe the physical appearance, casing colors, terminal positions, and label layout of this ${item.brand} ${item.name} battery in 1 short sentence so an illustrator can recreate a clean studio product photo of it.`,
+            referenceUrl,
+            { model: "gpt-4o-mini" }
+          );
+          visualDetails = extractPuterText(descResp).trim();
+        } catch {
+          // Proceed with model specs if external CORS prevents vision fetch
+        }
+      }
+
+      const prompt = `Clean e-commerce studio product photograph on a pure white seamless background of ${item.brand} ${item.name} (${item.capacity} ${item.voltage} ${item.batteryType} battery). ${visualDetails} Commercial product lighting, sharp focus, centered front-three-quarter angle, no watermarks.`;
       const imgEl = await window.puter.ai.txt2img(prompt);
       if (imgEl?.src) return imgEl.src;
     } catch {
-      // Ignore if txt2img quota or popup dismissed
+      // Ignore if user dismisses Puter auth or quota pauses
     }
     return null;
   };
 
   const handleUploadAndExtract = async (e) => {
     e.preventDefault();
-    if (!file) {
-      toast.error("Choose a Product Photo, PDF Brochure, or Excel/CSV file first.");
+    if (files.length === 0) {
+      toast.error("Choose a file or an entire folder first.");
       return;
     }
     if (!window.puter?.ai?.chat) {
@@ -213,10 +264,6 @@ const AdminAiProductImporter = () => {
 
     setParsing(true);
     setItems([]);
-
-    const fileName = file.name.toLowerCase();
-    const isPdf = file.type === "application/pdf" || fileName.endsWith(".pdf");
-    const isImage = file.type.startsWith("image/") || /\.(png|jpe?g|webp|heic)$/i.test(fileName);
 
     const schemaInstruction = `Extract EVERY battery or inverter product visible and define ALL catalog fields accurately.
 Return ONLY a valid JSON array (no markdown fences, no commentary). Each object MUST have:
@@ -238,64 +285,73 @@ Return ONLY a valid JSON array (no markdown fences, no commentary). Each object 
 - "description" (2-sentence persuasive product description)`;
 
     try {
-      let extractedRaw = [];
-      let uploadedPreview = "";
+      const allNormalized = [];
 
-      if (isImage) {
-        setStatusText("Reading product photo with Puter Vision AI...");
-        uploadedPreview = await fileToDataUrl(file);
-        const aiResp = await window.puter.ai.chat(schemaInstruction, uploadedPreview, {
-          model: "gpt-4o",
-        });
-        extractedRaw = parseJsonArrayFromAi(extractPuterText(aiResp));
-        setParserUsed("Puter.js Vision AI (Image OCR & Spec Extractor)");
-      } else if (isPdf) {
-        setStatusText("Rendering PDF brochure pages for Puter Vision AI...");
-        const pageImages = await pdfToPageImages(file);
-        for (let p = 0; p < pageImages.length; p++) {
-          setStatusText(`Analyzing PDF page ${p + 1} of ${pageImages.length} with Puter AI...`);
-          const aiResp = await window.puter.ai.chat(schemaInstruction, pageImages[p], {
+      for (let fIdx = 0; fIdx < files.length; fIdx++) {
+        const currentFile = files[fIdx];
+        const fileName = currentFile.name.toLowerCase();
+        const isPdf = currentFile.type === "application/pdf" || fileName.endsWith(".pdf");
+        const isImage = currentFile.type.startsWith("image/") || /\.(png|jpe?g|webp|heic)$/i.test(fileName);
+
+        let extractedRaw = [];
+        let uploadedPreview = "";
+
+        if (isImage) {
+          setStatusText(`[${fIdx + 1}/${files.length}] Reading photo "${currentFile.name}" with Puter Vision...`);
+          uploadedPreview = await fileToDataUrl(currentFile);
+          const aiResp = await window.puter.ai.chat(schemaInstruction, uploadedPreview, {
             model: "gpt-4o",
           });
-          const pageItems = parseJsonArrayFromAi(extractPuterText(aiResp));
-          extractedRaw.push(...pageItems);
+          extractedRaw = parseJsonArrayFromAi(extractPuterText(aiResp));
+        } else if (isPdf) {
+          setStatusText(`[${fIdx + 1}/${files.length}] Rendering PDF "${currentFile.name}"...`);
+          const pageImages = await pdfToPageImages(currentFile);
+          for (let p = 0; p < pageImages.length; p++) {
+            setStatusText(`[${fIdx + 1}/${files.length}] Extracting PDF page ${p + 1}/${pageImages.length}...`);
+            const aiResp = await window.puter.ai.chat(schemaInstruction, pageImages[p], {
+              model: "gpt-4o",
+            });
+            const pageItems = parseJsonArrayFromAi(extractPuterText(aiResp));
+            extractedRaw.push(...pageItems);
+          }
+        } else {
+          setStatusText(`[${fIdx + 1}/${files.length}] Parsing sheet "${currentFile.name}"...`);
+          const buf = await currentFile.arrayBuffer();
+          const wb = XLSX.read(buf, { type: "array" });
+          const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: "" }).slice(0, 60);
+          if (rows.length > 0) {
+            const aiResp = await window.puter.ai.chat(
+              `${schemaInstruction}\n\nSpreadsheet rows:\n${JSON.stringify(rows)}`,
+              { model: "gpt-4o-mini" }
+            );
+            extractedRaw = parseJsonArrayFromAi(extractPuterText(aiResp));
+          }
         }
-        setParserUsed("Puter.js Vision AI (Multi-Page PDF Extractor)");
-      } else {
-        setStatusText("Parsing spreadsheet rows & enriching specs with Puter AI...");
-        const buf = await file.arrayBuffer();
-        const wb = XLSX.read(buf, { type: "array" });
-        const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: "" }).slice(0, 60);
-        if (rows.length === 0) {
-          throw new Error("The uploaded Excel/CSV file has no data rows.");
-        }
-        const aiResp = await window.puter.ai.chat(
-          `${schemaInstruction}\n\nSpreadsheet rows:\n${JSON.stringify(rows)}`,
-          { model: "gpt-4o-mini" }
-        );
-        extractedRaw = parseJsonArrayFromAi(extractPuterText(aiResp));
-        setParserUsed("Puter.js AI Spreadsheet & Spec Enricher");
+
+        const normalizedBatch = extractedRaw.map((r) => normalizeItem(r, uploadedPreview));
+        allNormalized.push(...normalizedBatch);
       }
 
-      const normalized = extractedRaw.map((r) => normalizeItem(r, uploadedPreview));
-
-      // Auto-generate studio AI packshot via Puter txt2img for the first 3 items if no photo uploaded
-      for (let i = 0; i < Math.min(normalized.length, 3); i++) {
-        if (!normalized[i].generatedProductImage) {
-          setStatusText(`Generating AI studio product image (${i + 1}/${Math.min(normalized.length, 3)})...`);
-          const aiImg = await generateAiProductImageWithPuter(normalized[i]);
-          if (aiImg) {
-            normalized[i].generatedProductImage = aiImg;
-            normalized[i].internetImageUrl = aiImg;
+      // Fetch real internet reference photos for up to the first 6 extracted battery models
+      for (let i = 0; i < Math.min(allNormalized.length, 6); i++) {
+        setStatusText(`Fetching internet reference photo for "${allNormalized[i].name}" (${i + 1}/${Math.min(allNormalized.length, 6)})...`);
+        const refData = await fetchInternetReferencesForItem(allNormalized[i]);
+        if (refData.referenceImages.length > 0) {
+          allNormalized[i].referenceCandidates = [
+            ...new Set([...allNormalized[i].referenceCandidates, ...refData.referenceImages]),
+          ];
+          if (!allNormalized[i].internetImageUrl) {
+            allNormalized[i].internetImageUrl = refData.primaryUrl;
           }
         }
       }
 
-      setItems(normalized);
-      toast.success(`Puter AI extracted ${normalized.length} products with specs & visuals!`);
+      setParserUsed(`Puter.js Multimodal AI (${files.length} file${files.length === 1 ? "" : "s"} processed)`);
+      setItems(allNormalized);
+      toast.success(`Extracted ${allNormalized.length} products with internet reference photos & benefit cards!`);
     } catch (err) {
       console.error("Puter AI extract error:", err);
-      toast.error(err?.message || "Failed to analyze file with Puter AI");
+      toast.error(err?.message || "Failed to analyze files with Puter AI");
     } finally {
       setParsing(false);
       setStatusText("");
@@ -314,29 +370,59 @@ Return ONLY a valid JSON array (no markdown fences, no commentary). Each object 
     setItems((prev) => prev.filter((_, i) => i !== index));
   };
 
-  const handleRegenerateMedia = async (index) => {
-    setRegeneratingIdx(index);
+  // Manual single-product image upload from local computer/phone
+  const handleManualCardPhotoUpload = async (index, fileObj) => {
+    if (!fileObj) return;
+    const dataUrl = await fileToDataUrl(fileObj);
+    setItems((prev) =>
+      prev.map((row, i) =>
+        i === index
+          ? {
+              ...row,
+              internetImageUrl: dataUrl,
+              generatedProductImage: dataUrl,
+              referenceCandidates: [dataUrl, ...(row.referenceCandidates || [])],
+            }
+          : row
+      )
+    );
+    toast.success("Attached manual product photo!");
+  };
+
+  // Fetch internet reference photo for this model & generate studio packshot guided by it
+  const handleFetchRefAndGenerate = async (index) => {
+    setBusyCardIdx(index);
     try {
       const target = items[index];
-      const aiImg = await generateAiProductImageWithPuter(target);
+      const refData = await fetchInternetReferencesForItem(target);
+      const refUrl = refData.primaryUrl || target.internetImageUrl || "";
+      const aiStudioImg = await generateStudioImageFromReference(target, refUrl);
       const updatedBenefit = buildBenefitSvgDataUri(target);
+
       setItems((prev) =>
         prev.map((row, i) =>
           i === index
             ? {
                 ...row,
-                internetImageUrl: aiImg || row.internetImageUrl,
-                generatedProductImage: aiImg || row.generatedProductImage,
+                referenceCandidates: [
+                  ...new Set([...(row.referenceCandidates || []), ...refData.referenceImages]),
+                ],
+                internetImageUrl: refUrl || row.internetImageUrl,
+                generatedProductImage: aiStudioImg || refUrl || row.generatedProductImage,
                 generatedBenefitImage: updatedBenefit,
               }
             : row
         )
       );
-      toast.success("Generated fresh Puter AI product photo & benefit card!");
+      toast.success(
+        aiStudioImg
+          ? "Generated studio product photo from internet model reference!"
+          : "Fetched internet reference photo & updated benefit card!"
+      );
     } catch {
-      toast.error("Could not generate image");
+      toast.error("Could not fetch reference or generate image");
     } finally {
-      setRegeneratingIdx(null);
+      setBusyCardIdx(null);
     }
   };
 
@@ -353,7 +439,7 @@ Return ONLY a valid JSON array (no markdown fences, no commentary). Each object 
       const { data } = await api.post("/features/admin/ai-approve-publish", { items: approvedItems });
       toast.success(data?.message || "Products published to store!");
       setItems([]);
-      setFile(null);
+      setFiles([]);
     } catch (err) {
       toast.error(err?.response?.data?.message || "Failed to publish products");
     } finally {
@@ -369,7 +455,7 @@ Return ONLY a valid JSON array (no markdown fences, no commentary). Each object 
           <span>AI Multimodal Product &amp; Catalog Studio (Puter.js AI)</span>
         </h1>
         <p className="text-xs text-gray-500 mt-1">
-          Powered by <strong>Puter.js Free Multimodal AI</strong> — upload a <strong>Battery Photo</strong>, <strong>PDF Brochure</strong>, or <strong>Excel/CSV Price List</strong>. AI defines every field, generates studio product photos, and creates benefit infographic cards directly in your browser.
+          Upload individual files or an <strong>entire folder</strong> of <strong>Battery Photos</strong>, <strong>PDF Brochures</strong>, and <strong>Excel/CSV Sheets</strong>. AI defines every field, fetches internet reference photos of that exact model, generates studio packshots &amp; benefit cards, and supports manual photo overrides.
         </p>
       </div>
 
@@ -377,26 +463,33 @@ Return ONLY a valid JSON array (no markdown fences, no commentary). Each object 
         onSubmit={handleUploadAndExtract}
         className="bg-white rounded-2xl p-6 border border-gray-200 shadow-2xs space-y-4"
       >
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+        <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
           <div className="p-3 rounded-xl bg-blue-50/70 border border-blue-100 flex items-center gap-2.5">
             <ImageIcon className="text-blue-600 shrink-0" size={18} />
             <div>
-              <p className="font-extrabold text-gray-900">Product Photo / Box Label</p>
-              <p className="text-[11px] text-gray-500">Puter Vision OCR reads model, Ah &amp; warranty</p>
+              <p className="font-extrabold text-gray-900">Product Photos</p>
+              <p className="text-[11px] text-gray-500">Reads model, Ah &amp; warranty</p>
             </div>
           </div>
           <div className="p-3 rounded-xl bg-amber-50/70 border border-amber-100 flex items-center gap-2.5">
             <FileText className="text-amber-600 shrink-0" size={18} />
             <div>
-              <p className="font-extrabold text-gray-900">PDF Brochure / Rate Card</p>
-              <p className="text-[11px] text-gray-500">Renders pages &amp; extracts every model automatically</p>
+              <p className="font-extrabold text-gray-900">PDF Brochures</p>
+              <p className="text-[11px] text-gray-500">Multi-page spec extraction</p>
             </div>
           </div>
           <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-100 flex items-center gap-2.5">
             <FileSpreadsheet className="text-emerald-600 shrink-0" size={18} />
             <div>
-              <p className="font-extrabold text-gray-900">Excel / CSV Sheet</p>
-              <p className="text-[11px] text-gray-500">Bulk parses rows &amp; enriches missing specs</p>
+              <p className="font-extrabold text-gray-900">Excel / CSV Sheets</p>
+              <p className="text-[11px] text-gray-500">Bulk parses &amp; enriches rows</p>
+            </div>
+          </div>
+          <div className="p-3 rounded-xl bg-purple-50/70 border border-purple-100 flex items-center gap-2.5">
+            <FolderOpen className="text-purple-600 shrink-0" size={18} />
+            <div>
+              <p className="font-extrabold text-gray-900">Manual Folder Upload</p>
+              <p className="text-[11px] text-gray-500">Batch import an entire folder</p>
             </div>
           </div>
         </div>
@@ -404,29 +497,67 @@ Return ONLY a valid JSON array (no markdown fences, no commentary). Each object 
         <div className="border-2 border-dashed border-gray-300 rounded-2xl p-6 text-center hover:border-blue-500 transition-colors">
           <UploadCloud size={32} className="mx-auto text-blue-600 mb-2" />
           <p className="text-sm font-extrabold text-gray-900">
-            {file ? file.name : "Select a Photo (JPG/PNG), PDF Brochure, or Excel/CSV File"}
+            {files.length > 0
+              ? `${files.length} file${files.length === 1 ? "" : "s"} ready (${files
+                  .slice(0, 3)
+                  .map((f) => f.name)
+                  .join(", ")}${files.length > 3 ? "..." : ""})`
+              : "Upload Files or Select an Entire Folder (PDF, Photos, Excel/CSV)"}
           </p>
           <p className="text-xs text-gray-400 mt-1 mb-4">
-            Supports .pdf, .jpg, .jpeg, .png, .webp, .xlsx, .xls, .csv — Zero API key required
+            Supports .pdf, .jpg, .jpeg, .png, .webp, .xlsx, .xls, .csv — Powered by Puter.js Free AI
           </p>
-          <input
-            type="file"
-            accept=".pdf,.png,.jpg,.jpeg,.webp,.xlsx,.xls,.csv"
-            onChange={(e) => setFile(e.target.files?.[0] || null)}
-            className="text-xs text-gray-600 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-extrabold file:bg-slate-900 file:text-white hover:file:opacity-90 cursor-pointer"
-          />
+
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            {/* Standard Multi-File Input */}
+            <input
+              ref={fileInputRef}
+              type="file"
+              multiple
+              accept=".pdf,.png,.jpg,.jpeg,.webp,.xlsx,.xls,.csv"
+              onChange={(e) => handleFilesSelected(e.target.files)}
+              className="hidden"
+            />
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="px-4 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-extrabold inline-flex items-center gap-2 hover:opacity-90 cursor-pointer"
+            >
+              <Upload size={14} />
+              <span>Choose Files (PDF / Photo / Excel)</span>
+            </button>
+
+            {/* Manual Folder Upload Input */}
+            <input
+              ref={folderInputRef}
+              type="file"
+              webkitdirectory=""
+              directory=""
+              multiple
+              onChange={(e) => handleFilesSelected(e.target.files)}
+              className="hidden"
+            />
+            <button
+              type="button"
+              onClick={() => folderInputRef.current?.click()}
+              className="px-4 py-2.5 rounded-xl bg-purple-700 text-white text-xs font-extrabold inline-flex items-center gap-2 hover:opacity-90 cursor-pointer"
+            >
+              <FolderOpen size={14} />
+              <span>Select Entire Folder</span>
+            </button>
+          </div>
         </div>
 
         <div className="flex items-center justify-between gap-3">
           <span className="text-xs font-bold text-blue-700">{statusText}</span>
           <button
             type="submit"
-            disabled={parsing || !file}
+            disabled={parsing || files.length === 0}
             style={{ backgroundColor: "#0f172a", color: "#ffffff" }}
             className="px-6 py-3 rounded-xl text-xs font-extrabold inline-flex items-center gap-2 cursor-pointer disabled:opacity-50"
           >
             <Wand2 size={15} />
-            <span>{parsing ? "Puter AI Processing..." : "Extract Fields & Generate Visuals →"}</span>
+            <span>{parsing ? "Puter AI Processing..." : "Extract Fields & Fetch Reference Photos →"}</span>
           </button>
         </div>
       </form>
@@ -477,16 +608,32 @@ Return ONLY a valid JSON array (no markdown fences, no commentary). Each object 
                     <span>{item.approved ? "Approved for Storefront" : "Click to Approve"}</span>
                   </button>
 
-                  <div className="flex items-center gap-3">
+                  <div className="flex flex-wrap items-center gap-3">
                     <button
                       type="button"
-                      disabled={regeneratingIdx === idx}
-                      onClick={() => handleRegenerateMedia(idx)}
+                      disabled={busyCardIdx === idx}
+                      onClick={() => handleFetchRefAndGenerate(idx)}
                       className="inline-flex items-center gap-1 text-xs font-bold text-blue-600 hover:underline cursor-pointer"
                     >
-                      <RefreshCw size={13} className={regeneratingIdx === idx ? "animate-spin" : ""} />
-                      <span>{regeneratingIdx === idx ? "Generating..." : "Generate AI Photo (Puter)"}</span>
+                      <Globe size={13} className={busyCardIdx === idx ? "animate-spin" : ""} />
+                      <span>
+                        {busyCardIdx === idx
+                          ? "Fetching Ref & Generating..."
+                          : "Fetch Internet Ref & Generate Studio Photo"}
+                      </span>
                     </button>
+
+                    <label className="inline-flex items-center gap-1 text-xs font-bold text-purple-700 hover:underline cursor-pointer">
+                      <Upload size={13} />
+                      <span>Manual Photo</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) => handleManualCardPhotoUpload(idx, e.target.files?.[0])}
+                      />
+                    </label>
+
                     <button
                       type="button"
                       onClick={() => removeRow(idx)}
@@ -498,31 +645,61 @@ Return ONLY a valid JSON array (no markdown fences, no commentary). Each object 
                 </div>
 
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-                  <div className="lg:col-span-4 grid grid-cols-2 gap-3">
+                  <div className="lg:col-span-5 grid grid-cols-2 gap-3">
+                    {/* 1. Internet Reference / Studio Product Photo */}
                     <div className="border border-gray-200 rounded-xl p-2 bg-gray-50 flex flex-col">
                       <span className="text-[10px] font-extrabold text-gray-500 uppercase mb-1">
-                        1. Product Photo
+                        1. Product Photo (Ref / Studio)
                       </span>
-                      {item.internetImageUrl || item.generatedProductImage ? (
+                      {item.generatedProductImage || item.internetImageUrl ? (
                         <img
-                          src={item.internetImageUrl || item.generatedProductImage}
+                          src={item.generatedProductImage || item.internetImageUrl}
                           alt={item.name}
                           className="w-full h-36 object-contain rounded-lg bg-white p-1"
                         />
                       ) : (
                         <div className="w-full h-36 rounded-lg bg-white border border-dashed border-gray-300 flex items-center justify-center text-[11px] text-gray-400 text-center p-2">
-                          Click &quot;Generate AI Photo&quot; or paste URL below
+                          Click &quot;Fetch Internet Ref &amp; Generate&quot; or upload manually
                         </div>
                       )}
+
+                      {/* Thumbnail picker if multiple internet reference photos were found */}
+                      {Array.isArray(item.referenceCandidates) && item.referenceCandidates.length > 1 && (
+                        <div className="flex items-center gap-1.5 mt-2 overflow-x-auto pb-1">
+                          {item.referenceCandidates.map((refUrl, rIdx) => (
+                            <button
+                              key={rIdx}
+                              type="button"
+                              onClick={() => {
+                                updateItemField(idx, "internetImageUrl", refUrl);
+                                updateItemField(idx, "generatedProductImage", refUrl);
+                              }}
+                              className={`w-9 h-9 rounded border p-0.5 bg-white shrink-0 cursor-pointer ${
+                                (item.generatedProductImage || item.internetImageUrl) === refUrl
+                                  ? "border-blue-600 ring-1 ring-blue-600"
+                                  : "border-gray-200"
+                              }`}
+                              title="Use this internet reference photo"
+                            >
+                              <img src={refUrl} alt="ref" className="w-full h-full object-contain" />
+                            </button>
+                          ))}
+                        </div>
+                      )}
+
                       <input
                         type="text"
                         value={item.internetImageUrl || ""}
-                        onChange={(e) => updateItemField(idx, "internetImageUrl", e.target.value)}
-                        placeholder="Paste image URL or use Puter AI..."
+                        onChange={(e) => {
+                          updateItemField(idx, "internetImageUrl", e.target.value);
+                          updateItemField(idx, "generatedProductImage", e.target.value);
+                        }}
+                        placeholder="Paste image URL or upload..."
                         className="mt-2 w-full px-2 py-1 text-[10px] border border-gray-300 rounded bg-white"
                       />
                     </div>
 
+                    {/* 2. Key Benefits Infographic Card */}
                     <div className="border border-gray-200 rounded-xl p-2 bg-slate-900 flex flex-col">
                       <span className="text-[10px] font-extrabold text-amber-400 uppercase mb-1">
                         2. Benefit Card
@@ -533,12 +710,12 @@ Return ONLY a valid JSON array (no markdown fences, no commentary). Each object 
                         className="w-full h-36 object-contain rounded-lg"
                       />
                       <span className="mt-2 text-[10px] text-slate-400 text-center">
-                        Auto-attached to gallery
+                        Auto-attached to product gallery
                       </span>
                     </div>
                   </div>
 
-                  <div className="lg:col-span-8 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                  <div className="lg:col-span-7 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
                     <div className="col-span-2 sm:col-span-3">
                       <label className="block text-[10px] font-bold text-gray-500 mb-0.5">Product Title</label>
                       <input
