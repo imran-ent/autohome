@@ -85,7 +85,7 @@ function App() {
             <Route path="dashboard" element={<AdminRoute element={<AdminDashboard />} />} />
             <Route path="products" element={<AdminRoute element={<AdminProducts />} />} />
             <Route path="offers" element={<AdminRoute element={<AdminExclusiveOffers />} />} />
-            <Route path="ai-import" element={<AdminRoute element={<AdminAiExcelImport />} />} />
+            <Route path="ai-import" element={<AdminRoute element={<AdminAiProductImporter />} />} />
             <Route path="orders" element={<AdminRoute element={<AdminOrders />} />} />
             <Route path="customers" element={<AdminRoute element={<AdminCustomers />} />} />
             <Route path="maintenance" element={<AdminRoute element={<AdminMaintenance />} />} />
