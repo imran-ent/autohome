@@ -1,4 +1,5 @@
-﻿import AdminExclusiveOffers from "./pages/admin/AdminExclusiveOffers.jsx";
+﻿import AdminAiProductImporter from "./pages/admin/AdminAiProductImporter.jsx";
+import AdminExclusiveOffers from "./pages/admin/AdminExclusiveOffers.jsx";
 import AdminAiExcelImport from "./pages/admin/AdminAiExcelImport.jsx";
 import CheckoutPage from "./pages/customer/CheckoutPage.jsx";
 import OrdersPage from "./pages/customer/OrdersPage.jsx";
@@ -102,6 +103,7 @@ function App() {
 }
 
 export default App;
+
 
 
 
