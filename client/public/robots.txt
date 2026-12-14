@@ -1,7 +1,10 @@
 User-agent: *
 Allow: /
-Disallow: /admin
-Disallow: /login
-Disallow: /register
+Allow: /logo-512.png
+Allow: /favicon-48x48.png
+Allow: /apple-touch-icon.png
+
+User-agent: Googlebot-Image
+Allow: /
 
 Sitemap: https://autohomebatteries.in/sitemap.xml
